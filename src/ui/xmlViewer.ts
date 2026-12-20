@@ -1,7 +1,7 @@
 /**
- * Visualizzatore XML con numeri di riga ed evidenziazione della sintassi.
- * Disegna solo le righe visibili: resta fluido anche con decine di
- * migliaia di righe.
+ * XML viewer with line numbers and syntax highlighting.
+ * It draws only the visible lines, so it stays smooth even with tens of
+ * thousands of lines.
  */
 import { type LexState, highlightLine, lineStartStates } from './highlight';
 
@@ -33,7 +33,7 @@ export class XmlViewer {
     this.element.className = 'xml-viewer';
     this.element.tabIndex = 0;
     this.element.setAttribute('role', 'region');
-    this.element.setAttribute('aria-label', 'Anteprima XML');
+    this.element.setAttribute('aria-label', 'XML preview');
     this.sizer = document.createElement('div');
     this.sizer.className = 'xml-sizer';
     this.rows = document.createElement('div');
@@ -66,7 +66,7 @@ export class XmlViewer {
     this.render(true);
   }
 
-  /** Porta in vista una riga (1-based) e la evidenzia. */
+  /** Scrolls to a line (1-based) and highlights it. */
   scrollToLine(line: number, flash = true): void {
     const idx = Math.max(0, Math.min(this.lines.length - 1, line - 1));
     const top = idx * this.lineHeight;
@@ -78,7 +78,7 @@ export class XmlViewer {
     this.render(true);
   }
 
-  /** Cerca testo (senza distinzione maiuscole/minuscole) e restituisce le righe trovate. */
+  /** Searches for text (case-insensitive) and returns the matching lines. */
   search(query: string): number[] {
     this.matchSet.clear();
     this.currentMatch = -1;

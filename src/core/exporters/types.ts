@@ -3,9 +3,9 @@ import type { Issue, ProjectModel } from '../model';
 export type ExportFormatId = 'xmeml' | 'fcpxml';
 
 export interface ExportOptions {
-  /** Sequenze da esportare, nell'ordine desiderato (id del modello). */
+  /** Sequences to export, in the desired order (model ids). */
   sequenceIds: string[];
-  /** Rimappatura dei percorsi dei media (es. disco di un altro computer). */
+  /** Media path remapping (e.g. a drive on another computer). */
   pathMapping?: { from: string; to: string }[];
 }
 

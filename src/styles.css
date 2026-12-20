@@ -1,6 +1,6 @@
 /* ─────────────────────────────────────────────────────────────
-   Timeline Bridge — sala di montaggio: grafite, ambra del timecode,
-   colori delle tracce. Solo font di sistema: nessuna richiesta di rete.
+   Timeline Bridge — edit suite: graphite, timecode amber, track
+   colors. System fonts only: no network requests.
    ───────────────────────────────────────────────────────────── */
 
 :root {
@@ -109,7 +109,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* grana leggera */
+/* subtle grain */
 body::before {
   content: '';
   position: fixed;
@@ -164,7 +164,7 @@ main {
   outline: none;
 }
 
-/* ───────────────────────── Barra superiore ───────────────────────── */
+/* ───────────────────────── Top bar ───────────────────────── */
 
 .topbar {
   display: flex;
@@ -244,7 +244,7 @@ main {
   margin: 0;
 }
 
-/* ───────────────────────── Elementi comuni ───────────────────────── */
+/* ───────────────────────── Shared elements ───────────────────────── */
 
 .eyebrow {
   margin: 0 0 8px;
@@ -364,7 +364,7 @@ main {
   }
 }
 
-/* ───────────────────────── Pagina iniziale ───────────────────────── */
+/* ───────────────────────── Landing page ───────────────────────── */
 
 .landing {
   display: grid;
@@ -630,7 +630,7 @@ main {
   color: var(--muted);
 }
 
-/* ───────────────────────── Area di lavoro ───────────────────────── */
+/* ───────────────────────── Workspace ───────────────────────── */
 
 .workspace {
   padding-top: 22px;
@@ -758,7 +758,7 @@ main {
   display: none;
 }
 
-/* Formato */
+/* Format */
 .segmented {
   display: grid;
   gap: 8px;
@@ -803,7 +803,7 @@ main {
   line-height: 1.4;
 }
 
-/* Sequenze */
+/* Sequences */
 .seq-list {
   list-style: none;
   margin: 0;
@@ -858,7 +858,7 @@ main {
   color: var(--muted);
 }
 
-/* Rimappatura */
+/* Remapping */
 .remap-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
@@ -1333,7 +1333,7 @@ main {
   color: var(--x-decl);
 }
 
-/* ───────────────────────── Validazione e report ───────────────────────── */
+/* ───────────────────────── Validation and report ───────────────────────── */
 
 .val-block + .val-block,
 .val-block + .btn {
@@ -1479,7 +1479,7 @@ button.msg-btn:not(:disabled):hover {
   padding: 4px 9px;
 }
 
-/* ───────────────────────── Trascinamento globale ───────────────────────── */
+/* ───────────────────────── Global drag and drop ───────────────────────── */
 
 .drop-overlay {
   position: fixed;
@@ -1512,7 +1512,7 @@ body[data-view='workspace'].is-dragging .drop-overlay {
   text-align: center;
 }
 
-/* ───────────────────────── Adattamento ───────────────────────── */
+/* ───────────────────────── Responsive layout ───────────────────────── */
 
 @media (max-width: 1180px) {
   .ws-pair {
@@ -1606,7 +1606,7 @@ body[data-view='workspace'].is-dragging .drop-overlay {
   }
 }
 
-/* Ritocchi: pulsanti lunghi che vanno a capo, righello su timeline strette */
+/* Touch-ups: long buttons that wrap, ruler on narrow timelines */
 #card-validation .btn,
 #card-options .btn {
   white-space: normal;

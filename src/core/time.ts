@@ -1,16 +1,16 @@
 /**
- * Gestione del tempo.
+ * Time handling.
  *
- * Premiere Pro misura il tempo in "tick": 254.016.000.000 tick al secondo
- * (minimo comune multiplo di tutte le frequenze video e audio supportate).
- * I valori superano spesso Number.MAX_SAFE_INTEGER (es. durate "infinite"
- * delle grafiche), quindi qui si lavora sempre con BigInt per non perdere
- * precisione.
+ * Premiere Pro measures time in "ticks": 254,016,000,000 ticks per second
+ * (a common multiple of all the supported video and audio rates). Values
+ * often exceed Number.MAX_SAFE_INTEGER (e.g. the "infinite" durations of
+ * graphics), so everything here uses BigInt to avoid losing precision.
+ *
  */
 
 export const TICKS_PER_SECOND = 254016000000n;
 
-/** Frequenza come frazione esatta: fps = num / den (es. 24000/1001). */
+/** Rate as an exact fraction: fps = num / den (e.g. 24000/1001). */
 export interface FrameRate {
   num: number;
   den: number;
@@ -25,7 +25,7 @@ export function gcdBig(a: bigint, b: bigint): bigint {
   return a;
 }
 
-/** Converte una stringa intera in BigInt; restituisce null se non è un intero valido. */
+/** Converts an integer string to BigInt; returns null if it is not a valid integer. */
 export function parseTicks(text: string | null | undefined): bigint | null {
   if (text == null) return null;
   const t = text.trim();
@@ -33,13 +33,13 @@ export function parseTicks(text: string | null | undefined): bigint | null {
   return BigInt(t);
 }
 
-/** Frequenza a partire dai tick per fotogramma (campo FrameRate di Premiere). */
+/** Rate from the ticks per frame (Premiere's FrameRate field). */
 export function frameRateFromTicksPerFrame(ticksPerFrame: bigint): FrameRate | null {
   if (ticksPerFrame <= 0n) return null;
   const g = gcdBig(TICKS_PER_SECOND, ticksPerFrame);
   const num = TICKS_PER_SECOND / g;
   const den = ticksPerFrame / g;
-  // Valori assurdi (es. 9223372036854775807 = "non definito") vengono scartati.
+  // Absurd values (e.g. 9223372036854775807 = "undefined") are discarded.
   if (num > 1_000_000n || den > 1_000_000n) return null;
   return { num: Number(num), den: Number(den) };
 }
@@ -52,12 +52,12 @@ export function fps(rate: FrameRate): number {
   return rate.num / rate.den;
 }
 
-/** true per le frequenze NTSC (x/1001). */
+/** true for NTSC rates (x/1001). */
 export function isNtsc(rate: FrameRate): boolean {
   return rate.den === 1001;
 }
 
-/** Timebase intero usato da XMEML (es. 24 per 23,976). */
+/** Integer timebase used by XMEML (e.g. 24 for 23.976). */
 export function timebase(rate: FrameRate): number {
   return Math.round(rate.num / rate.den);
 }
@@ -65,11 +65,11 @@ export function timebase(rate: FrameRate): number {
 export function frameRateLabel(rate: FrameRate): string {
   const v = rate.num / rate.den;
   const s = Number.isInteger(v) ? String(v) : v.toFixed(3).replace(/0+$/, '');
-  return s.replace('.', ',') + ' fps';
+  return s + ' fps';
 }
 
 function divRound(n: bigint, d: bigint): bigint {
-  // Arrotondamento al più vicino (metà verso l'alto), corretto anche per i negativi.
+  // Round to nearest (half up), correct for negatives too.
   if (d < 0n) {
     n = -n;
     d = -d;
@@ -83,11 +83,11 @@ function divRound(n: bigint, d: bigint): bigint {
 
 export interface FrameConversion {
   frames: number;
-  /** false se il valore in tick non cade esattamente su un fotogramma. */
+  /** false if the tick value does not fall exactly on a frame. */
   exact: boolean;
 }
 
-/** Converte tick in fotogrammi della frequenza indicata (arrotondando). */
+/** Converts ticks to frames at the given rate (rounding). */
 export function ticksToFrames(ticks: bigint, rate: FrameRate): FrameConversion {
   const n = ticks * BigInt(rate.num);
   const d = TICKS_PER_SECOND * BigInt(rate.den);
@@ -103,7 +103,7 @@ export function ticksToSeconds(ticks: bigint): number {
   return Number(ticks) / Number(TICKS_PER_SECOND);
 }
 
-/** Tempo razionale FCPXML ("0s", "5s", "1001/30000s") da numeratore/denominatore in secondi. */
+/** FCPXML rational time ("0s", "5s", "1001/30000s") from numerator/denominator in seconds. */
 export function rationalSeconds(num: bigint, den: bigint): string {
   if (num === 0n) return '0s';
   if (den < 0n) {
@@ -117,9 +117,9 @@ export function rationalSeconds(num: bigint, den: bigint): string {
 }
 
 /**
- * Tempo FCPXML per un numero di fotogrammi, con la convenzione di Final Cut:
- * secondi interi quando possibile, altrimenti fotogrammi×den / num
- * (es. "260/25s", "107999892/30000s").
+ * FCPXML time for a number of frames, following Final Cut's convention:
+ * whole seconds when possible, otherwise frames×den / num
+ * (e.g. "260/25s", "107999892/30000s").
  */
 export function framesToFcpTime(frames: number, rate: FrameRate): string {
   const num = BigInt(frames) * BigInt(rate.den);
@@ -128,17 +128,17 @@ export function framesToFcpTime(frames: number, rate: FrameRate): string {
   return num % den === 0n ? `${num / den}s` : `${num}/${den}s`;
 }
 
-/** Tempo FCPXML esatto a partire dai tick. */
+/** Exact FCPXML time from ticks. */
 export function ticksToFcpTime(ticks: bigint): string {
   return rationalSeconds(ticks, TICKS_PER_SECOND);
 }
 
-/** Durata di un fotogramma in formato FCPXML (es. "1001/24000s"). */
+/** Duration of one frame in FCPXML format (e.g. "1001/24000s"). */
 export function frameDurationFcp(rate: FrameRate): string {
   return rationalSeconds(BigInt(rate.den), BigInt(rate.num));
 }
 
-/** Interpreta un tempo FCPXML ("10s", "1001/30000s") come frazione [num, den]. */
+/** Parses an FCPXML time ("10s", "1001/30000s") as a [num, den] fraction. */
 export function parseFcpTime(value: string): [bigint, bigint] | null {
   const m = /^(-?\d+)(?:\/(\d+))?s$/.exec(value.trim());
   if (!m) return null;
@@ -147,19 +147,19 @@ export function parseFcpTime(value: string): [bigint, bigint] | null {
   return [BigInt(m[1]), den];
 }
 
-/** true se il drop-frame è applicabile alla frequenza (29,97 e 59,94). */
+/** true if drop-frame applies to the rate (29.97 and 59.94). */
 export function supportsDropFrame(rate: FrameRate): boolean {
   return rate.den === 1001 && (rate.num === 30000 || rate.num === 60000);
 }
 
-/** Timecode SMPTE da un conteggio di fotogrammi (drop-frame per 29,97/59,94 se richiesto). */
+/** SMPTE timecode from a frame count (drop-frame for 29.97/59.94 if requested). */
 export function framesToTimecode(totalFrames: number, rate: FrameRate, dropFrame: boolean): string {
   const base = timebase(rate);
   const negative = totalFrames < 0;
   let frames = Math.abs(totalFrames);
   const df = dropFrame && supportsDropFrame(rate);
   if (df) {
-    // Algoritmo standard SMPTE 12M: si saltano 2 (o 4) numeri al minuto, tranne ogni 10 minuti.
+    // Standard SMPTE 12M algorithm: skip 2 (or 4) numbers per minute, except every tenth minute.
     const dropPerMinute = base === 60 ? 4 : 2;
     const framesPer10Min = base * 600 - dropPerMinute * 9;
     const framesPerMin = base * 60 - dropPerMinute;
@@ -179,7 +179,7 @@ export function framesToTimecode(totalFrames: number, rate: FrameRate, dropFrame
   return `${negative ? '-' : ''}${p(hh)}:${p(mm)}:${p(ss)}${df ? ';' : ':'}${p(ff)}`;
 }
 
-/** Durata leggibile (es. "1:02:03" o "0:45"). */
+/** Readable duration (e.g. "1:02:03" or "0:45"). */
 export function formatDuration(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '—';
   const s = Math.round(seconds);

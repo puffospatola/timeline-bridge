@@ -1,15 +1,15 @@
 /**
- * Indice degli oggetti di un progetto Premiere.
+ * Index of the objects in a Premiere project.
  *
- * Un .prproj è un grafo serializzato: ogni oggetto è un figlio diretto di
- * <PremiereData> con un attributo ObjectID (numerico) o ObjectUID (GUID);
- * gli altri oggetti lo richiamano con ObjectRef / ObjectURef.
+ * A .prproj is a serialized graph: each object is a direct child of
+ * <PremiereData> with an ObjectID (numeric) or ObjectUID (GUID) attribute;
+ * the other objects point to it with ObjectRef / ObjectURef.
  */
 
 export class ObjectTable {
   private readonly byId = new Map<string, Element>();
   private readonly byTag = new Map<string, Element[]>();
-  /** Riferimenti non risolti incontrati durante la lettura. */
+  /** Unresolved references found while reading. */
   readonly dangling = new Set<string>();
 
   constructor(root: Element) {
@@ -32,7 +32,7 @@ export class ObjectTable {
     return this.byId.get(id) ?? null;
   }
 
-  /** Risolve l'elemento-riferimento (ObjectRef/ObjectURef) nell'oggetto puntato. */
+  /** Resolves the reference element (ObjectRef/ObjectURef) to the object it points to. */
   deref(ref: Element | null | undefined): Element | null {
     if (!ref) return null;
     const id = ref.getAttribute('ObjectRef') ?? ref.getAttribute('ObjectURef');
@@ -42,13 +42,13 @@ export class ObjectTable {
     return target ?? null;
   }
 
-  /** Tutti gli oggetti di primo livello con il tag indicato (solo definizioni, non riferimenti). */
+  /** All top-level objects with the given tag (definitions only, not references). */
   ofTag(tag: string): Element[] {
     return this.byTag.get(tag) ?? [];
   }
 }
 
-/** Primo figlio diretto con il tag indicato. */
+/** First direct child with the given tag. */
 export function child(el: Element | null | undefined, tag: string): Element | null {
   if (!el) return null;
   for (let c = el.firstElementChild; c; c = c.nextElementSibling) {
@@ -57,7 +57,7 @@ export function child(el: Element | null | undefined, tag: string): Element | nu
   return null;
 }
 
-/** Figli diretti con il tag indicato. */
+/** Direct children with the given tag. */
 export function children(el: Element | null | undefined, tag?: string): Element[] {
   const out: Element[] = [];
   if (!el) return out;
@@ -67,7 +67,7 @@ export function children(el: Element | null | undefined, tag?: string): Element[
   return out;
 }
 
-/** Percorso di figli diretti separato da "/" (es. "ClipTrackItem/TrackItem/Start"). */
+/** Path of direct children separated by "/" (e.g. "ClipTrackItem/TrackItem/Start"). */
 export function at(el: Element | null | undefined, path: string): Element | null {
   let cur: Element | null = el ?? null;
   for (const part of path.split('/')) {
@@ -82,7 +82,7 @@ export function textAt(el: Element | null | undefined, path: string): string | n
   return t ? (t.textContent ?? '').trim() : null;
 }
 
-/** Legge le proprietà del nodo (Node/Properties) come mappa chiave → testo. */
+/** Reads the node properties (Node/Properties) as a key → text map. */
 export function nodeProperties(el: Element | null | undefined): Map<string, string> {
   const map = new Map<string, string>();
   const props = at(el, 'Node/Properties');
@@ -108,7 +108,7 @@ export function parseRect(text: string | null | undefined): { width: number; hei
   return width > 0 && height > 0 ? { width, height } : null;
 }
 
-/** "1,1" o "1000000,1000000" → rapporto ridotto. */
+/** "1,1" or "1000000,1000000" → reduced ratio. */
 export function parseRatio(text: string | null | undefined): { num: number; den: number } | null {
   if (!text) return null;
   const m = /^\s*(\d+)\s*[,:/]\s*(\d+)\s*$/.exec(text);

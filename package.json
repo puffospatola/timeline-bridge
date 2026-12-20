@@ -2,7 +2,7 @@
   "name": "timeline-bridge",
   "private": true,
   "version": "1.0.0",
-  "description": "Converte progetti Adobe Premiere Pro (.prproj) in XMEML (FCP7 XML) e FCPXML 1.9, interamente nel browser.",
+  "description": "Converts Adobe Premiere Pro projects (.prproj) to XMEML (FCP7 XML) and FCPXML 1.9, entirely in the browser.",
   "type": "module",
   "scripts": {
     "dev": "vite",

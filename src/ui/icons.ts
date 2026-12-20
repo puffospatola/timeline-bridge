@@ -1,4 +1,4 @@
-/** Icone SVG in linea (tratto 1.6, 20×20). */
+/** Inline SVG icons (1.6 stroke, 20×20). */
 const svg = (body: string, size = 18) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 

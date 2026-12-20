@@ -1,14 +1,14 @@
 /**
- * Esportatore XMEML (Final Cut Pro 7 XML, versione 4).
- * È il formato di interscambio letto da DaVinci Resolve, Premiere Pro,
- * Avid (tramite strumenti), Vegas e molti altri.
+ * XMEML exporter (Final Cut Pro 7 XML, version 4).
+ * This is the interchange format read by DaVinci Resolve, Premiere Pro,
+ * Avid (through tools), Vegas and many others.
  *
- * Regole principali:
- *  - start/end e in/out in fotogrammi alla frequenza della sequenza;
- *  - con velocità ≠ 100% in/out e durata sono in tempo "rallentato" e si
- *    aggiunge il filtro Time Remap (come fa Premiere);
- *  - ogni <file> è definito per intero la prima volta e poi solo richiamato;
- *  - le sequenze annidate sono definite prima dei contenitori (o inline).
+ * Main rules:
+ *  - start/end and in/out in frames at the sequence rate;
+ *  - when speed ≠ 100%, in/out and duration are in "retimed" time and the
+ *    Time Remap filter is added (as Premiere does);
+ *  - each <file> is fully defined the first time, then only referenced;
+ *  - nested sequences are defined before their containers (or inline).
  */
 import type { ClipModel, Issue, MediaModel, ProjectModel, SequenceModel, TrackModel, TransitionModel } from '../model';
 import { type FrameRate, framesToTimecode, isNtsc, timebase } from '../time';
@@ -72,7 +72,7 @@ class XmemlBuilder {
   build(): { xml: string; issues: Issue[]; stats: ExportStats } {
     const sequences = sequencesWithDependencies(this.project, this.options.sequenceIds);
     sequences.forEach((s, i) => this.sequenceIds.set(s.id, `sequence-${i + 1}`));
-    // Id delle clip assegnati in anticipo: i <link> possono puntare a clip non ancora scritte.
+    // Clip ids assigned in advance: <link> elements may point to clips not written yet.
     for (const s of sequences) {
       for (const t of [...s.videoTracks, ...s.audioTracks]) {
         for (const c of t.clips) {
@@ -80,8 +80,8 @@ class XmemlBuilder {
         }
       }
     }
-    // In modalità singola le annidate vengono definite dentro le clip; con più
-    // sequenze ognuna è definita al primo livello, con le annidate prima.
+    // In single mode, nested sequences are defined inside the clips; with several
+    // sequences each one is defined at the top level, nested ones first.
     const topLevel = this.options.sequenceIds.length === 1 ? sequences.filter((s) => s.id === this.options.sequenceIds[0]) : sequences;
     const seqNodes = topLevel.map((s) => this.sequenceNode(s));
     let root: XNode;
@@ -106,7 +106,7 @@ class XmemlBuilder {
     const tcFrames = fm.f(seq.startTimecodeTicks);
     const par = pixelAspectName(seq.pixelAspect, seq.width);
     if (!par) {
-      this.issues.push(issue('warning', 'XMEML_PAR', `Rapporto pixel ${seq.pixelAspect.num}:${seq.pixelAspect.den} non previsto da XMEML: esportato come quadrato.`, seq.name));
+      this.issues.push(issue('warning', 'XMEML_PAR', `XMEML has no ${seq.pixelAspect.num}:${seq.pixelAspect.den} pixel aspect ratio: exported as square.`, seq.name));
     }
 
     const video = el('video', null, [
@@ -137,7 +137,7 @@ class XmemlBuilder {
     });
 
     if (fm.inexact > 0) {
-      this.issues.push(issue('info', 'ROUNDED_TIMES', `${fm.inexact} tempi non allineati al fotogramma sono stati arrotondati al fotogramma più vicino.`, seq.name));
+      this.issues.push(issue('info', 'ROUNDED_TIMES', `Times not aligned to a frame were rounded to the nearest frame: ${fm.inexact}.`, seq.name));
     }
 
     return el('sequence', { id }, [
@@ -178,7 +178,7 @@ class XmemlBuilder {
     this.stats.transitions++;
     const known = TRANSITION_IDS[tr.name];
     if (!known) {
-      this.issues.push(issue('info', 'TRANSITION_MAPPED', `Transizione "${tr.name}" esportata come dissolvenza standard.`, seq.name));
+      this.issues.push(issue('info', 'TRANSITION_MAPPED', `Transition "${tr.name}" exported as a standard dissolve.`, seq.name));
     }
     const fallback = tr.kind === 'video' ? TRANSITION_IDS['Cross Dissolve'] : TRANSITION_IDS['Cross Fade (+3dB)'];
     const ids = known ?? fallback;
@@ -274,7 +274,7 @@ class XmemlBuilder {
 
     if (clip.media?.synthetic) return this.generatorNode(seq, clip, f, context);
 
-    // In/out in tempo "rallentato" quando la velocità non è 100%.
+    // In/out in "retimed" time when the speed is not 100%.
     const inF = retimed ? Math.round(f.srcIn / speed) : f.srcIn;
     const outF = inF + length;
     const mediaDur = mediaDurationFrames(clip, fm);
@@ -298,14 +298,14 @@ class XmemlBuilder {
     if (clip.nestedSequenceId) {
       const nested = this.seqById.get(clip.nestedSequenceId);
       if (nested) children.push(this.sequenceNode(nested));
-      else this.issues.push(issue('warning', 'NESTED_MISSING', 'Sequenza annidata non trovata nel progetto: clip esportata senza sorgente.', context));
+      else this.issues.push(issue('warning', 'NESTED_MISSING', 'Nested sequence not found in the project: clip exported without a source.', context));
     } else if (clip.media) {
       if (!clip.media.path) {
-        this.issues.push(issue('warning', 'MEDIA_NO_PATH', 'Media senza percorso su disco: risulterà offline.', context));
+        this.issues.push(issue('warning', 'MEDIA_NO_PATH', 'Media without a path on disk: it will be offline.', context));
       }
       children.push(this.fileNode(clip.media, fm, duration));
     } else {
-      this.issues.push(issue('warning', 'CLIP_OFFLINE', 'Clip senza media: risulterà offline nel programma di destinazione.', context));
+      this.issues.push(issue('warning', 'CLIP_OFFLINE', 'Clip without media: it will be offline in the destination app.', context));
     }
 
     if (clip.kind === 'audio') {
@@ -314,7 +314,7 @@ class XmemlBuilder {
     if (retimed) {
       children.push(this.timeRemapFilter(clip));
       if (clip.speed < 0) {
-        this.issues.push(issue('warning', 'REVERSE_SPEED', 'Clip in riproduzione inversa: verificare il risultato nel programma di destinazione.', context));
+        this.issues.push(issue('warning', 'REVERSE_SPEED', 'Clip playing in reverse: check the result in the destination app.', context));
       }
     }
     children.push(...this.linkNodes(seq, clip));
@@ -366,7 +366,7 @@ class XmemlBuilder {
     const length = f.end - f.start;
     if (clip.kind === 'audio') {
       this.stats.skipped++;
-      this.issues.push(issue('warning', 'SYNTHETIC_AUDIO', 'Audio generato da Premiere (es. tono) non esportabile: omesso.', context));
+      this.issues.push(issue('warning', 'SYNTHETIC_AUDIO', 'Audio generated by Premiere (e.g. a tone) cannot be exported: skipped.', context));
       return null;
     }
     if (kind === 'adjustment-layer' || kind === 'transparent-video' || kind === 'caption') {
@@ -376,8 +376,8 @@ class XmemlBuilder {
           kind === 'transparent-video' ? 'info' : 'warning',
           'SYNTHETIC_SKIPPED',
           kind === 'adjustment-layer'
-            ? 'Livello di regolazione non rappresentabile in XMEML: omesso (gli effetti andranno riapplicati).'
-            : 'Elemento generato senza contenuto visivo esportabile: omesso.',
+            ? 'XMEML cannot represent an adjustment layer: skipped (its effects must be reapplied).'
+            : 'Generated element with no visual content to export: skipped.',
           context,
         ),
       );
@@ -393,7 +393,7 @@ class XmemlBuilder {
         leaf('mediatype', 'video'),
         el('parameter', null, [leaf('parameterid', 'str'), leaf('name', 'Text'), leaf('value', clip.name)]),
       ]);
-      this.issues.push(issue('info', 'GRAPHIC_PLACEHOLDER', 'Grafica Premiere esportata come titolo segnaposto con il suo nome.', context));
+      this.issues.push(issue('info', 'GRAPHIC_PLACEHOLDER', 'Premiere graphic exported as a placeholder title with the same name.', context));
     } else if (kind === 'color-matte') {
       effect = el('effect', null, [
         leaf('name', 'Color'),
@@ -411,7 +411,7 @@ class XmemlBuilder {
         leaf('mediatype', 'video'),
       ]);
       if (kind !== 'black-video') {
-        this.issues.push(issue('info', 'GENERATOR_SLUG', 'Elemento generato esportato come video nero (Slug).', context));
+        this.issues.push(issue('info', 'GENERATOR_SLUG', 'Generated element exported as black video (Slug).', context));
       }
     }
     this.stats.clips++;
@@ -432,7 +432,7 @@ class XmemlBuilder {
 export const xmemlExporter: Exporter = {
   id: 'xmeml',
   label: 'XMEML · FCP7 XML',
-  description: 'Per DaVinci Resolve, Premiere Pro e la maggior parte dei programmi di montaggio.',
+  description: 'For DaVinci Resolve, Premiere Pro and most editing software.',
   extension: 'xml',
   export(project, options): ExportResult {
     const builder = new XmemlBuilder(project, options);

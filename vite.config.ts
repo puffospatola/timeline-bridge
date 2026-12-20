@@ -2,7 +2,7 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  // Percorsi relativi: la build funziona anche aperta da una cartella qualsiasi.
+  // Relative paths: the build also works when served from any folder.
   base: './',
   build: {
     target: 'es2022',
@@ -10,7 +10,7 @@ export default defineConfig({
   },
   worker: { format: 'es' },
   optimizeDeps: {
-    // xmllint-wasm carica il proprio .wasm a runtime: non va pre-impacchettato.
+    // xmllint-wasm loads its own .wasm at runtime: it must not be pre-bundled.
     exclude: ['xmllint-wasm'],
   },
   test: {

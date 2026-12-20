@@ -1,9 +1,9 @@
 /**
- * Schema XMEML (Final Cut Pro 7 XML, versione 4-5).
- * La DTD di FCP7 non impone l'ordine dei figli in gran parte degli elementi
- * e gli importatori (Resolve, Premiere) sono tolleranti: qui si verificano
- * quindi gli elementi ammessi, quelli obbligatori, i tipi dei valori e la
- * coerenza interna (id, riferimenti, sovrapposizioni, durate).
+ * XMEML schema (Final Cut Pro 7 XML, versions 4-5).
+ * The FCP7 DTD does not impose an order on the children of most elements
+ * and importers (Resolve, Premiere) are tolerant, so this checks the allowed
+ * elements, the required ones, the value types and the internal consistency
+ * (ids, references, overlaps, durations).
  */
 import type { ElementSpec, SchemaSpec, SemanticContext } from './engine';
 
@@ -130,7 +130,7 @@ const intOf = (el: Element | null, name: string): number | null => {
 function semantic(ctx: SemanticContext): void {
   const { doc } = ctx;
 
-  // File e sequenze: la prima occorrenza deve contenere la definizione completa.
+  // Files and sequences: the first occurrence must contain the full definition.
   for (const tag of ['file', 'sequence']) {
     const defined = new Set<string>();
     for (const el of Array.from(doc.getElementsByTagName(tag))) {
@@ -138,49 +138,49 @@ function semantic(ctx: SemanticContext): void {
       if (!id) continue;
       const isDefinition = el.children.length > 0;
       if (isDefinition) {
-        if (defined.has(id)) ctx.error(el, `<${tag} id="${id}"> è definito più volte.`);
+        if (defined.has(id)) ctx.error(el, `<${tag} id="${id}"> is defined more than once.`);
         defined.add(id);
       } else if (!defined.has(id)) {
-        ctx.error(el, `<${tag} id="${id}"/> richiama un elemento non ancora definito.`);
+        ctx.error(el, `<${tag} id="${id}"/> references an element that is not defined yet.`);
       }
     }
   }
 
-  // Id univoci delle clip e riferimenti dei link.
+  // Unique clip ids and link references.
   const clipIds = new Set<string>();
   for (const tag of ['clipitem', 'generatoritem']) {
     for (const el of Array.from(doc.getElementsByTagName(tag))) {
       const id = el.getAttribute('id') ?? '';
-      if (clipIds.has(id)) ctx.error(el, `Id di clip duplicato "${id}".`);
+      if (clipIds.has(id)) ctx.error(el, `Duplicate clip id "${id}".`);
       clipIds.add(id);
     }
   }
   for (const ref of Array.from(doc.getElementsByTagName('linkclipref'))) {
     const id = (ref.textContent ?? '').trim();
-    if (!clipIds.has(id)) ctx.error(ref, `Il collegamento punta alla clip inesistente "${id}".`);
+    if (!clipIds.has(id)) ctx.error(ref, `The link points to a clip that does not exist: "${id}".`);
   }
 
-  // Tracce: intervalli validi e nessuna sovrapposizione.
+  // Tracks: valid ranges and no overlaps.
   for (const track of Array.from(doc.getElementsByTagName('track'))) {
     const items = Array.from(track.children).filter((c) => c.tagName === 'clipitem' || c.tagName === 'generatoritem');
     const spans: { s: number; e: number; el: Element }[] = [];
     for (const item of items) {
       const s = intOf(item, 'start');
       const e = intOf(item, 'end');
-      if (s === null || e === null || s < 0 || e < 0) continue; // -1 = adiacente a transizione
-      if (e <= s) ctx.error(item, `Intervallo non valido: start ${s}, end ${e}.`);
+      if (s === null || e === null || s < 0 || e < 0) continue; // -1 = next to a transition
+      if (e <= s) ctx.error(item, `Invalid range: start ${s}, end ${e}.`);
       spans.push({ s, e, el: item });
       const inF = intOf(item, 'in');
       const outF = intOf(item, 'out');
       const hasRemap = Array.from(item.getElementsByTagName('effectid')).some((x) => x.textContent?.trim() === 'timeremap');
       if (inF !== null && outF !== null) {
-        if (outF <= inF) ctx.error(item, `Punti in/out non validi: in ${inF}, out ${outF}.`);
-        else if (!hasRemap && outF - inF !== e - s) ctx.warn(item, `La durata sorgente (out − in = ${outF - inF}) differisce da quella in timeline (${e - s}).`);
+        if (outF <= inF) ctx.error(item, `Invalid in/out points: in ${inF}, out ${outF}.`);
+        else if (!hasRemap && outF - inF !== e - s) ctx.warn(item, `The source duration (out − in = ${outF - inF}) differs from the timeline duration (${e - s}).`);
       }
     }
     spans.sort((a, b) => a.s - b.s);
     for (let i = 1; i < spans.length; i++) {
-      if (spans[i].s < spans[i - 1].e) ctx.error(spans[i].el, 'La clip si sovrappone alla precedente sulla stessa traccia.');
+      if (spans[i].s < spans[i - 1].e) ctx.error(spans[i].el, 'The clip overlaps the previous one on the same track.');
     }
   }
 
@@ -193,17 +193,17 @@ function semantic(ctx: SemanticContext): void {
       const n = Number(e.textContent);
       if (Number.isFinite(n)) maxEnd = Math.max(maxEnd, n);
     }
-    if (duration !== null && duration < maxEnd) ctx.warn(seq, `La durata della sequenza (${duration}) è minore della fine dell'ultima clip (${maxEnd}).`);
-    if (!directChild(seq, 'rate')) ctx.error(seq, 'La sequenza non indica la frequenza (<rate>).');
+    if (duration !== null && duration < maxEnd) ctx.warn(seq, `The sequence duration (${duration}) is shorter than the end of the last clip (${maxEnd}).`);
+    if (!directChild(seq, 'rate')) ctx.error(seq, 'The sequence does not specify its rate (<rate>).');
   }
 
   for (const p of Array.from(doc.getElementsByTagName('pathurl'))) {
-    if (!(p.textContent ?? '').trim().startsWith('file://')) ctx.warn(p, 'Il percorso del media non è un URL file://.');
+    if (!(p.textContent ?? '').trim().startsWith('file://')) ctx.warn(p, 'The media path is not a file:// URL.');
   }
   for (const m of Array.from(doc.getElementsByTagName('marker'))) {
     const inF = intOf(m, 'in');
     const outF = intOf(m, 'out');
-    if (inF !== null && outF !== null && outF !== -1 && outF < inF) ctx.error(m, 'Marker con uscita precedente all\'entrata.');
+    if (inF !== null && outF !== null && outF !== -1 && outF < inF) ctx.error(m, 'The marker out point is before its in point.');
   }
 }
 

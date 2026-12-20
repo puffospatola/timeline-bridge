@@ -1,15 +1,15 @@
 /**
- * Esportatore FCPXML 1.9 (Final Cut Pro 10.4.1+ e DaVinci Resolve 17+).
+ * FCPXML 1.9 exporter (Final Cut Pro 10.4.1+ and DaVinci Resolve 17+).
  *
- * Final Cut non ha tracce ma una "timeline magnetica":
- *  - V1 diventa la storyline principale (<spine>), con <gap> nei vuoti;
- *  - V2, V3… diventano clip collegate con lane 1, 2…; A1, A2… con lane -1, -2…
- *    (ancorate all'elemento della storyline in corso in quel momento);
- *  - video e audio collegati della stessa ripresa con gli stessi tempi diventano
- *    un'unica <asset-clip> (come in Final Cut), altrimenti si usa srcEnable;
- *  - tutti i tempi sono frazioni esatte di secondo allineate al fotogramma.
+ * Final Cut has no tracks but a "magnetic timeline":
+ *  - V1 becomes the primary storyline (<spine>), with <gap> in the empty spots;
+ *  - V2, V3… become connected clips with lane 1, 2…; A1, A2… with lane -1, -2…
+ *    (anchored to the storyline element playing at that moment);
+ *  - linked video and audio from the same source with the same times become a
+ *    single <asset-clip> (as in Final Cut), otherwise srcEnable is used;
+ *  - all times are exact fractions of a second aligned to the frame.
  *
- * Il modello di contenuto segue la DTD FCPXML 1.9 di Apple.
+ * The content model follows Apple's FCPXML 1.9 DTD.
  */
 import type { ClipModel, Issue, MediaModel, ProjectModel, SequenceModel, TrackModel } from '../model';
 import { type FrameRate, frameDurationFcp, framesToFcpTime, ticksToFcpTime } from '../time';
@@ -54,7 +54,7 @@ function rateSuffix(rate: FrameRate): string | null {
   return map[key] ?? null;
 }
 
-/** Nome del formato video come lo usa Final Cut (facoltativo nella DTD). */
+/** Video format name as Final Cut uses it (optional in the DTD). */
 function formatName(width: number, height: number, rate: FrameRate, interlaced: boolean): string | undefined {
   const r = rateSuffix(rate);
   if (!r) return undefined;
@@ -75,10 +75,10 @@ interface SpineEntry {
   name: string;
   attrs: Record<string, string | undefined>;
   head: XNode[];
-  /** Posizione nella storyline (fotogrammi della sequenza). */
+  /** Position in the storyline (sequence frames). */
   offset: number;
   duration: number;
-  /** Tempo locale all'inizio dell'elemento (attributo start). */
+  /** Local time at the start of the element (start attribute). */
   localStart: number;
   anchors: { offset: number; lane: number; node: XNode }[];
   markers: XNode[];
@@ -96,7 +96,7 @@ interface AssetRecord {
   media: MediaModel;
   attrs: Record<string, string | undefined>;
   src: string;
-  /** Massimo punto di uscita usato (tick), per stimare la durata se ignota. */
+  /** Latest out point used (ticks), to estimate the duration when unknown. */
   maxOutTicks: bigint;
 }
 
@@ -120,7 +120,7 @@ class FcpxmlBuilder {
   }
 
   build(): { xml: string; issues: Issue[]; stats: ExportStats } {
-    // Verifica che tutte le sequenze (e le annidate) esistano.
+    // Check that all the sequences (and the nested ones) exist.
     sequencesWithDependencies(this.project, this.options.sequenceIds);
     const projects = this.options.sequenceIds.map((id) => {
       const seq = this.seqById.get(id)!;
@@ -140,7 +140,7 @@ class FcpxmlBuilder {
     return { xml: serialize(root, { doctype: 'fcpxml', indent: '    ' }), issues: this.issues, stats: this.stats };
   }
 
-  // ───────────────────────────── Risorse ─────────────────────────────
+  // ───────────────────────────── Resources ─────────────────────────────
 
   private formatFor(
     width: number,
@@ -232,10 +232,10 @@ class FcpxmlBuilder {
     else if (m.durationTicks !== undefined) duration = ticksToFcpTime(m.durationTicks);
     else {
       duration = ticksToFcpTime(rec.maxOutTicks);
-      this.issues.push(issue('info', 'ASSET_DURATION_ESTIMATED', `Durata del media "${m.name}" non presente nel progetto: stimata dall'uso in timeline.`));
+      this.issues.push(issue('info', 'ASSET_DURATION_ESTIMATED', `Duration of media "${m.name}" is not in the project: estimated from its use in the timeline.`));
     }
     const attrs = { ...rec.attrs };
-    // L'ordine degli attributi segue quello usato da Final Cut.
+    // The attribute order follows the one used by Final Cut.
     const ordered: Record<string, string | undefined> = {
       id: attrs.id,
       name: attrs.name,
@@ -261,7 +261,7 @@ class FcpxmlBuilder {
     return rec.id;
   }
 
-  // ──────────────────────────── Sequenze ────────────────────────────
+  // ──────────────────────────── Sequences ────────────────────────────
 
   private sequenceNode(seq: SequenceModel, compound: boolean): XNode {
     this.stats.sequences++;
@@ -271,7 +271,7 @@ class FcpxmlBuilder {
     const format = this.formatFor(seq.width, seq.height, rate, seq.fieldOrder, seq.pixelAspect);
     const sourceKey = (c: ClipModel) => c.media?.id ?? (c.nestedSequenceId ? `seq:${c.nestedSequenceId}` : undefined);
 
-    // 1. Audio da unire alla clip video collegata.
+    // 1. Audio to merge into the linked video clip.
     const mergedAudio = new Set<string>();
     const carriesAudio = new Set<string>();
     for (const vt of seq.videoTracks) {
@@ -294,18 +294,18 @@ class FcpxmlBuilder {
       }
     }
 
-    // 2. Durata complessiva.
+    // 2. Total duration.
     let total = 0;
     for (const t of [...seq.videoTracks, ...seq.audioTracks]) for (const c of t.clips) total = Math.max(total, clipFrames(c, fm).end);
-    // In FCPXML un marker deve stare dentro un elemento della storyline: se un marker
-    // cade alla fine (o oltre) si allunga la storyline con un gap, senza spostarlo.
+    // In FCPXML a marker must sit inside a storyline element: if a marker falls at
+    // the end (or beyond), extend the storyline with a gap instead of moving it.
     const markerEnd = seq.markers.reduce((mx, m) => Math.max(mx, fm.f(m.startTicks) + 1), 0);
     if (markerEnd > total) {
-      this.issues.push(issue('info', 'MARKER_TAIL_GAP', 'Aggiunto un gap finale per conservare i marker posti alla fine della sequenza.', seq.name));
+      this.issues.push(issue('info', 'MARKER_TAIL_GAP', 'Added a trailing gap to keep the markers placed at the end of the sequence.', seq.name));
       total = markerEnd;
     }
 
-    // 3. Storyline principale (V1).
+    // 3. Primary storyline (V1).
     const entries: SpineEntry[] = [];
     const overflow: { track: TrackModel; clip: ClipModel }[] = [];
     const gap = (offset: number, duration: number, name = 'Gap'): SpineEntry => ({
@@ -343,14 +343,14 @@ class FcpxmlBuilder {
 
     const findEntry = (frame: number) => entries.find((e) => e.offset <= frame && frame < e.offset + e.duration);
 
-    // 4. Clip collegate.
+    // 4. Connected clips.
     const connect = (track: TrackModel, clip: ClipModel, lane: number) => {
       if (mergedAudio.has(clip.id)) return;
       const f = clipFrames(clip, fm);
       const parent = findEntry(f.start);
       if (!parent) {
         this.stats.skipped++;
-        this.issues.push(issue('warning', 'NO_PARENT', 'Impossibile collegare la clip alla storyline: omessa.', `${seq.name} › ${clip.name}`));
+        this.issues.push(issue('warning', 'NO_PARENT', 'The clip could not be connected to the storyline: skipped.', `${seq.name} › ${clip.name}`));
         return;
       }
       const local = parent.localStart + (f.start - parent.offset);
@@ -362,12 +362,12 @@ class FcpxmlBuilder {
     for (const vt of seq.videoTracks.slice(1)) for (const clip of vt.clips) connect(vt, clip, vt.index);
     for (const at of seq.audioTracks) for (const clip of at.clips) connect(at, clip, -(at.index + 1));
 
-    // 5. Transizioni (solo storyline principale).
+    // 5. Transitions (primary storyline only).
     const transitions: { before: number; node: XNode }[] = [];
     for (const t of seq.videoTracks.slice(1).concat(seq.audioTracks)) {
       if (t.transitions.length) {
         this.issues.push(
-          issue('info', 'TRANSITION_LANE', `${t.transitions.length} transizioni su tracce diverse da V1 non sono rappresentabili su clip collegate in FCPXML: omesse.`, seq.name),
+          issue('info', 'TRANSITION_LANE', `FCPXML cannot represent transitions on connected clips: skipped ${t.transitions.length} on a track other than V1.`, seq.name),
         );
       }
     }
@@ -381,7 +381,7 @@ class FcpxmlBuilder {
         cut = boundary ? boundary.offset : Math.round((s + e) / 2);
       }
       if (tr.name !== 'Cross Dissolve') {
-        this.issues.push(issue('info', 'TRANSITION_MAPPED', `Transizione "${tr.name}" esportata come Cross Dissolve.`, seq.name));
+        this.issues.push(issue('info', 'TRANSITION_MAPPED', `Transition "${tr.name}" exported as Cross Dissolve.`, seq.name));
       }
       this.stats.transitions++;
       transitions.push({
@@ -392,13 +392,13 @@ class FcpxmlBuilder {
       });
     }
 
-    // 6. Marker della sequenza, sull'elemento della storyline in quel punto.
+    // 6. Sequence markers, on the storyline element at that point.
     for (const m of seq.markers) {
       const mf = fm.f(m.startTicks);
       const parent = findEntry(mf);
       if (!parent) {
         this.stats.skipped++;
-        this.issues.push(issue('warning', 'MARKER_OUTSIDE', `Il marker "${m.name || m.comment}" è oltre la fine della sequenza: omesso.`, seq.name));
+        this.issues.push(issue('warning', 'MARKER_OUTSIDE', `Marker "${m.name || m.comment}" is past the end of the sequence: skipped.`, seq.name));
         continue;
       }
       this.stats.markers++;
@@ -413,7 +413,7 @@ class FcpxmlBuilder {
       );
     }
 
-    // 7. Assemblaggio nell'ordine della DTD: testa, clip collegate, marker.
+    // 7. Assembly in DTD order: head, connected clips, markers.
     const spineChildren: XNode[] = [];
     for (const e of entries) {
       for (const t of transitions.filter((x) => x.before === e.offset)) spineChildren.push(t.node);
@@ -423,13 +423,13 @@ class FcpxmlBuilder {
     for (const t of transitions.filter((x) => !entries.some((e) => e.offset === x.before))) spineChildren.push(t.node);
 
     if (fm.inexact > 0) {
-      this.issues.push(issue('info', 'ROUNDED_TIMES', `${fm.inexact} tempi non allineati al fotogramma sono stati arrotondati al fotogramma più vicino.`, seq.name));
+      this.issues.push(issue('info', 'ROUNDED_TIMES', `Times not aligned to a frame were rounded to the nearest frame: ${fm.inexact}.`, seq.name));
     }
 
     const firstAudio = seq.audioTracks[0];
     const audioRate = AUDIO_RATES[seq.audioSampleRate];
     if (!audioRate) {
-      this.issues.push(issue('warning', 'AUDIO_RATE', `Frequenza audio ${seq.audioSampleRate} Hz non supportata da FCPXML: usata 48 kHz.`, seq.name));
+      this.issues.push(issue('warning', 'AUDIO_RATE', `FCPXML does not support a ${seq.audioSampleRate} Hz audio rate: 48 kHz used.`, seq.name));
     }
     return el(
       'sequence',
@@ -445,7 +445,7 @@ class FcpxmlBuilder {
     );
   }
 
-  // ─────────────────────────────── Clip ───────────────────────────────
+  // ─────────────────────────────── Clips ──────────────────────────────
 
   private clipElement(
     seq: SequenceModel,
@@ -470,11 +470,11 @@ class FcpxmlBuilder {
     const speed = Math.abs(clip.speed) || 1;
     const retimed = Math.abs(speed - 1) > 0.0005 || clip.speed < 0;
 
-    // Sequenza annidata → clip composta (<media> + <ref-clip>).
+    // Nested sequence → compound clip (<media> + <ref-clip>).
     if (clip.nestedSequenceId) {
       const nested = this.seqById.get(clip.nestedSequenceId);
-      if (!nested) return skip('warning', 'NESTED_MISSING', 'Sequenza annidata non trovata: omessa.');
-      if (retimed) this.issues.push(issue('warning', 'NESTED_SPEED', 'Velocità su sequenza annidata non convertita: riapplicarla in Final Cut.', context));
+      if (!nested) return skip('warning', 'NESTED_MISSING', 'Nested sequence not found: skipped.');
+      if (retimed) this.issues.push(issue('warning', 'NESTED_SPEED', 'Speed change on a nested sequence not converted: reapply it in Final Cut.', context));
       this.stats.clips++;
       return {
         name: 'ref-clip',
@@ -495,16 +495,16 @@ class FcpxmlBuilder {
 
     const media = clip.media;
     if (!media) {
-      return primary ? { name: 'gap', attrs: {}, head: [], localStart: 0 } : skip('warning', 'CLIP_OFFLINE', 'Clip senza media: omessa.');
+      return primary ? { name: 'gap', attrs: {}, head: [], localStart: 0 } : skip('warning', 'CLIP_OFFLINE', 'Clip without media: skipped.');
     }
 
     if (media.synthetic) {
-      if (clip.kind === 'audio') return skip('warning', 'SYNTHETIC_AUDIO', 'Audio generato da Premiere (es. tono) non esportabile: omesso.');
+      if (clip.kind === 'audio') return skip('warning', 'SYNTHETIC_AUDIO', 'Audio generated by Premiere (e.g. a tone) cannot be exported: skipped.');
       switch (media.synthetic) {
         case 'graphic':
         case 'other': {
           this.stats.clips++;
-          this.issues.push(issue('info', 'GRAPHIC_PLACEHOLDER', 'Grafica Premiere esportata come titolo segnaposto con il suo nome.', context));
+          this.issues.push(issue('info', 'GRAPHIC_PLACEHOLDER', 'Premiere graphic exported as a placeholder title with the same name.', context));
           const styleId = `ts${++this.textStyleCounter}`;
           return {
             name: 'title',
@@ -521,18 +521,18 @@ class FcpxmlBuilder {
         case 'black-video':
         case 'color-matte':
           if (primary) return { name: 'gap', attrs: {}, head: [], localStart: 0 };
-          return skip('warning', 'SYNTHETIC_SKIPPED', 'Video nero/mascherino su traccia superiore: omesso (copriva le tracce sottostanti).');
+          return skip('warning', 'SYNTHETIC_SKIPPED', 'Black video/color matte on an upper track: skipped (it covered the tracks below).');
         case 'adjustment-layer':
-          return skip('warning', 'SYNTHETIC_SKIPPED', 'Livello di regolazione non rappresentabile in FCPXML: omesso (gli effetti andranno riapplicati).');
+          return skip('warning', 'SYNTHETIC_SKIPPED', 'FCPXML cannot represent an adjustment layer: skipped (its effects must be reapplied).');
         default:
-          return skip('info', 'SYNTHETIC_SKIPPED', 'Elemento generato da Premiere senza equivalente in FCPXML: omesso.');
+          return skip('info', 'SYNTHETIC_SKIPPED', 'Element generated by Premiere with no FCPXML equivalent: skipped.');
       }
     }
 
     if (!media.path) {
       return primary
-        ? (this.issues.push(issue('warning', 'MEDIA_NO_PATH', 'Media senza percorso su disco: sostituito da un gap.', context)), { name: 'gap', attrs: {}, head: [], localStart: 0 })
-        : skip('warning', 'MEDIA_NO_PATH', 'Media senza percorso su disco: omesso.');
+        ? (this.issues.push(issue('warning', 'MEDIA_NO_PATH', 'Media without a path on disk: replaced by a gap.', context)), { name: 'gap', attrs: {}, head: [], localStart: 0 })
+        : skip('warning', 'MEDIA_NO_PATH', 'Media without a path on disk: skipped.');
     }
 
     const asset = this.assetFor(media, seq, clip);
@@ -551,7 +551,7 @@ class FcpxmlBuilder {
     let localStart = assetStart + f.srcIn;
     const head: XNode[] = [];
     if (retimed) {
-      // Velocità costante: mappa lineare tempo locale → tempo sorgente.
+      // Constant speed: linear map from local time to source time.
       const mediaLen = mediaDurationFrames(clip, fm) ?? f.srcOut;
       const localLen = Math.max(1, Math.round(mediaLen / speed));
       const forward = clip.speed > 0;
@@ -562,7 +562,7 @@ class FcpxmlBuilder {
           el('timept', { time: T(assetStart + localLen), value: T(forward ? assetStart + mediaLen : assetStart), interp: 'linear' }),
         ]),
       );
-      if (!forward) this.issues.push(issue('warning', 'REVERSE_SPEED', 'Clip in riproduzione inversa: verificare il risultato.', context));
+      if (!forward) this.issues.push(issue('warning', 'REVERSE_SPEED', 'Clip playing in reverse: check the result.', context));
     }
 
     let srcEnable: string | undefined;
@@ -590,7 +590,7 @@ class FcpxmlBuilder {
 export const fcpxmlExporter: Exporter = {
   id: 'fcpxml',
   label: 'FCPXML 1.9',
-  description: 'Per Final Cut Pro (10.4.1 e successivi) e DaVinci Resolve 17+.',
+  description: 'For Final Cut Pro (10.4.1 and later) and DaVinci Resolve 17+.',
   extension: 'fcpxml',
   export(project: ProjectModel, options: ExportOptions): ExportResult {
     const { xml, issues, stats } = new FcpxmlBuilder(project, options).build();

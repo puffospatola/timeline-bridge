@@ -1,7 +1,7 @@
 /**
- * API pubblica del nucleo di conversione (indipendente dall'interfaccia).
+ * Public API of the conversion core (independent of the interface).
  *
- *   const loaded = await loadProjectFile(nomeFile, bytes);
+ *   const loaded = await loadProjectFile(fileName, bytes);
  *   const result = convert(loaded.project, 'fcpxml', { sequenceIds: [...] });
  *   const report = validateOutput(result.xml, 'fcpxml');
  */
@@ -23,11 +23,11 @@ export interface LoadedProject {
   compressed: boolean;
   originalBytes: number;
   xmlBytes: number;
-  /** Tempi delle fasi (ms). */
+  /** Duration of each phase (ms). */
   timings: { decode: number; parse: number; analyze: number };
 }
 
-/** Riconosce, decomprime e analizza un file di progetto. */
+/** Detects, decompresses and analyzes a project file. */
 export async function loadProjectFile(fileName: string, bytes: Uint8Array): Promise<LoadedProject> {
   const t0 = performance.now();
   const source = await detectSource(bytes);
@@ -45,15 +45,15 @@ export async function loadProjectFile(fileName: string, bytes: Uint8Array): Prom
   };
 }
 
-/** Converte il progetto nel formato richiesto. */
+/** Converts the project to the requested format. */
 export function convert(project: ProjectModel, format: ExportFormatId, options: ExportOptions): ExportResult {
   if (options.sequenceIds.length === 0) {
-    throw new ConversionError('SEQUENCE_NOT_FOUND', 'Seleziona almeno una sequenza da convertire.');
+    throw new ConversionError('SEQUENCE_NOT_FOUND', 'Select at least one sequence to convert.');
   }
   try {
     return getExporter(format).export(project, options);
   } catch (e) {
     if (e instanceof ConversionError) throw e;
-    throw new ConversionError('EXPORT_FAILED', `Errore durante la generazione dell'XML: ${e instanceof Error ? e.message : String(e)}`);
+    throw new ConversionError('EXPORT_FAILED', `Error while generating the XML: ${e instanceof Error ? e.message : String(e)}`);
   }
 }

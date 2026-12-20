@@ -1,4 +1,4 @@
-/** Errore di conversione con codice stabile e messaggio pensato per l'utente. */
+/** Conversion error with a stable code and a message written for the user. */
 export type ErrorCode =
   | 'EMPTY_FILE'
   | 'FILE_TOO_LARGE'
@@ -18,7 +18,7 @@ export type ErrorCode =
 
 export class ConversionError extends Error {
   readonly code: ErrorCode;
-  /** Suggerimento operativo per l'utente. */
+  /** Practical suggestion for the user. */
   readonly hint?: string;
 
   constructor(code: ErrorCode, message: string, hint?: string) {

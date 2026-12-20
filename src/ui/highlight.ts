@@ -1,15 +1,15 @@
 /**
- * Evidenziazione della sintassi XML riga per riga.
- * Lo stato (dentro un commento, un tag, un valore…) passa da una riga
- * all'altra, quindi funziona anche su costrutti che occupano più righe
- * e permette di disegnare solo le righe visibili.
+ * Line-by-line XML syntax highlighting.
+ * The state (inside a comment, a tag, a value…) carries over from one line
+ * to the next, so constructs spanning several lines work too and only the
+ * visible lines need to be drawn.
  */
 
 export type LexState =
   | { k: 'text' }
   | { k: 'comment' }
   | { k: 'cdata' }
-  | { k: 'decl' } // <!DOCTYPE …> o <?xml … ?>
+  | { k: 'decl' } // <!DOCTYPE …> or <?xml … ?>
   | { k: 'tag'; quote: '' | '"' | "'" };
 
 export const INITIAL_STATE: LexState = { k: 'text' };
@@ -20,7 +20,7 @@ export function escapeHtml(s: string): string {
 
 const span = (cls: string, text: string) => (text ? `<span class="x-${cls}">${escapeHtml(text)}</span>` : '');
 
-/** Testo con le entità evidenziate. */
+/** Text with its entities highlighted. */
 function textHtml(text: string): string {
   let out = '';
   let last = 0;
@@ -33,7 +33,7 @@ function textHtml(text: string): string {
   return out + span('text', text.slice(last));
 }
 
-/** Evidenzia una riga; restituisce l'HTML e lo stato alla fine della riga. */
+/** Highlights a line; returns the HTML and the state at the end of the line. */
 export function highlightLine(line: string, state: LexState): { html: string; state: LexState } {
   let html = '';
   let i = 0;
@@ -89,7 +89,7 @@ export function highlightLine(line: string, state: LexState): { html: string; st
       continue;
     }
 
-    // Testo
+    // Text
     const lt = line.indexOf('<', i);
     if (lt < 0) {
       html += textHtml(line.slice(i));
@@ -114,7 +114,7 @@ export function highlightLine(line: string, state: LexState): { html: string; st
   return { html, state: st };
 }
 
-/** Stato all'inizio di ciascuna riga (calcolato una sola volta per documento). */
+/** State at the start of each line (computed once per document). */
 export function lineStartStates(lines: readonly string[]): LexState[] {
   const states: LexState[] = new Array(lines.length);
   let st = INITIAL_STATE;
@@ -125,9 +125,9 @@ export function lineStartStates(lines: readonly string[]): LexState[] {
   return states;
 }
 
-/** Come highlightLine, ma calcola solo lo stato finale (veloce). */
+/** Like highlightLine, but computes only the final state (fast). */
 function scanState(line: string, state: LexState): LexState {
-  // Caso comune: riga che contiene solo tag completi e testo.
+  // Common case: a line with only complete tags and text.
   if (state.k === 'text' && !line.includes('<!') && !line.includes('<?') && !/["']/.test(line)) {
     const lt = line.lastIndexOf('<');
     return lt < 0 || line.indexOf('>', lt) >= 0 ? state : { k: 'tag', quote: '' };

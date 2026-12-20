@@ -12,7 +12,7 @@ import {
   timebase,
 } from '../src/core/time';
 
-describe('frequenze', () => {
+describe('frame rates', () => {
   it.each([
     [10594584000n, 24000, 1001],
     [10584000000n, 24, 1],
@@ -22,30 +22,30 @@ describe('frequenze', () => {
     [5080320000n, 50, 1],
     [4237833600n, 60000, 1001],
     [4233600000n, 60, 1],
-  ])('%s tick/fotogramma → %i/%i', (tpf, num, den) => {
+  ])('%s ticks/frame → %i/%i', (tpf, num, den) => {
     expect(frameRateFromTicksPerFrame(tpf)).toEqual({ num, den });
     expect(ticksPerFrame({ num, den })).toBe(tpf);
   });
 
-  it('scarta valori non definiti', () => {
+  it('discards undefined values', () => {
     expect(frameRateFromTicksPerFrame(9223372036854775807n)).toBeNull();
     expect(frameRateFromTicksPerFrame(0n)).toBeNull();
   });
 
-  it('timebase XMEML', () => {
+  it('XMEML timebase', () => {
     expect(timebase({ num: 24000, den: 1001 })).toBe(24);
     expect(timebase({ num: 30000, den: 1001 })).toBe(30);
   });
 });
 
-describe('tick', () => {
-  it('mantiene la precisione oltre 2^53', () => {
+describe('ticks', () => {
+  it('keeps precision beyond 2^53', () => {
     expect(parseTicks('10973491200000000')).toBe(10973491200000000n);
     expect(parseTicks('-101606400000000000')).toBe(-101606400000000000n);
     expect(parseTicks('1.5')).toBeNull();
   });
 
-  it('converte tick ↔ fotogrammi con arrotondamento esatto', () => {
+  it('converts ticks ↔ frames with exact rounding', () => {
     const r = { num: 30000, den: 1001 };
     expect(ticksToFrames(framesToTicks(107832, r), r)).toEqual({ frames: 107832, exact: true });
     expect(ticksToFrames(TICKS_PER_SECOND, { num: 25, den: 1 })).toEqual({ frames: 25, exact: true });
@@ -67,8 +67,8 @@ describe('timecode', () => {
   });
 });
 
-describe('tempi FCPXML', () => {
-  it('frazioni ridotte e allineate', () => {
+describe('FCPXML times', () => {
+  it('reduced, aligned fractions', () => {
     expect(framesToFcpTime(0, { num: 25, den: 1 })).toBe('0s');
     expect(framesToFcpTime(50, { num: 25, den: 1 })).toBe('2s');
     expect(framesToFcpTime(1, { num: 25, den: 1 })).toBe('1/25s');

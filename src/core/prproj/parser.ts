@@ -1,17 +1,17 @@
 /**
- * Parser dei progetti Adobe Premiere Pro (.prproj, XML compresso gzip).
+ * Parser for Adobe Premiere Pro projects (.prproj, gzip-compressed XML).
  *
- * La struttura è stata ricavata dai progetti modello distribuiti con
- * Premiere Pro 2026/2027. Catena principale:
+ * The structure was derived from the template projects shipped with
+ * Premiere Pro 2026/2027. Main chain:
  *
  *   Sequence ─TrackGroups→ VideoTrackGroup/AudioTrackGroup ─Tracks→ *ClipTrack
  *     ─ClipItems→ *ClipTrackItem ─SubClip→ SubClip ─Clip→ VideoClip/AudioClip
  *     ─Source→ *MediaSource ─Media→ Media (FilePath, VideoStream, AudioStream)
  *
- * Dove il formato non è documentato il parser è difensivo: legge i campi
- * noti, ricava i valori mancanti da quelli presenti (es. la velocità dal
- * rapporto tra durata sorgente e durata in timeline) e segnala ogni
- * incertezza nel resoconto invece di inventare dati.
+ * Where the format is undocumented the parser is defensive: it reads the
+ * known fields, derives missing values from those present (e.g. speed from
+ * the ratio between source and timeline duration) and reports every
+ * uncertainty instead of making data up.
  */
 import { ConversionError } from '../errors';
 import type {
@@ -37,19 +37,19 @@ export const MEDIA_TYPE = {
   data: 'd8143ffe-eec4-4d2a-a909-d5f7bf094dc5',
 } as const;
 
-/** Codici MZ.Sequence.VideoTimeDisplayFormat (verificati sui modelli: 101, 102, 104, 110). */
+/** MZ.Sequence.VideoTimeDisplayFormat codes (checked on the templates: 101, 102, 104, 110). */
 export const DISPLAY_FORMATS: Record<number, { label: string; dropFrame: boolean }> = {
   100: { label: '24 fps', dropFrame: false },
   101: { label: '25 fps', dropFrame: false },
-  102: { label: '29,97 fps drop-frame', dropFrame: true },
-  103: { label: '29,97 fps non-drop', dropFrame: false },
+  102: { label: '29.97 fps drop-frame', dropFrame: true },
+  103: { label: '29.97 fps non-drop', dropFrame: false },
   104: { label: '30 fps', dropFrame: false },
   105: { label: '50 fps', dropFrame: false },
-  106: { label: '59,94 fps drop-frame', dropFrame: true },
-  107: { label: '59,94 fps non-drop', dropFrame: false },
+  106: { label: '59.94 fps drop-frame', dropFrame: true },
+  107: { label: '59.94 fps non-drop', dropFrame: false },
   108: { label: '60 fps', dropFrame: false },
-  109: { label: 'Fotogrammi', dropFrame: false },
-  110: { label: '23,976 fps', dropFrame: false },
+  109: { label: 'Frames', dropFrame: false },
+  110: { label: '23.976 fps', dropFrame: false },
   113: { label: '48 fps', dropFrame: false },
 };
 
@@ -119,8 +119,8 @@ class PrprojParser {
     if (!project) {
       throw new ConversionError(
         'PROJECT_STRUCTURE',
-        'Il file è un documento Premiere ma non contiene l\'oggetto Project.',
-        'Il progetto potrebbe essere danneggiato: prova con un salvataggio automatico.',
+        'The file is a Premiere document but does not contain the Project object.',
+        'The project may be damaged: try an auto-saved copy.',
       );
     }
     const props = nodeProperties(project);
@@ -130,7 +130,7 @@ class PrprojParser {
     if (rootItem) this.walkBins(rootItem, [], new Set(), binOrder);
     this.mapSequencesToMasters();
 
-    // Ordine: prima come appaiono nel pannello Progetto, poi eventuali altre.
+    // Order: first as they appear in the Project panel, then any others.
     const seqEls = this.table.ofTag('Sequence');
     const ordered: Element[] = [];
     const seen = new Set<Element>();
@@ -151,8 +151,8 @@ class PrprojParser {
         'warning',
         'DANGLING_REFERENCES',
         this.table.dangling.size === 1
-          ? 'Un riferimento interno del progetto non è risolvibile; l’elemento collegato è stato ignorato.'
-          : `${this.table.dangling.size} riferimenti interni del progetto non sono risolvibili; gli elementi collegati sono stati ignorati.`,
+          ? 'One internal project reference could not be resolved; the linked element was ignored.'
+          : `${this.table.dangling.size} internal project references could not be resolved; the linked elements were ignored.`,
       );
     }
 
@@ -167,7 +167,7 @@ class PrprojParser {
     };
   }
 
-  // ───────────────────────── Pannello Progetto ─────────────────────────
+  // ─────────────────────────── Project panel ───────────────────────────
 
   private walkBins(item: Element, path: string[], visited: Set<Element>, order: Element[]): void {
     if (visited.has(item)) return;
@@ -201,11 +201,11 @@ class PrprojParser {
     }
   }
 
-  // ───────────────────────────── Sequenze ─────────────────────────────
+  // ───────────────────────────── Sequences ────────────────────────────
 
   private parseSequence(seqEl: Element): SequenceModel {
     const id = seqEl.getAttribute('ObjectUID') ?? seqEl.getAttribute('ObjectID') ?? `seq-${Math.random()}`;
-    const name = textAt(seqEl, 'Name') || 'Sequenza senza nome';
+    const name = textAt(seqEl, 'Name') || 'Untitled sequence';
     const props = nodeProperties(seqEl);
 
     let videoGroup: Element | null = null;
@@ -224,13 +224,13 @@ class PrprojParser {
     let frameRate = tpf ? frameRateFromTicksPerFrame(tpf) : null;
     if (!frameRate) {
       frameRate = { num: 25, den: 1 };
-      this.issue('warning', 'SEQUENCE_RATE_UNKNOWN', 'Frequenza fotogrammi non leggibile: usati 25 fps.', name);
+      this.issue('warning', 'SEQUENCE_RATE_UNKNOWN', 'Frame rate could not be read: 25 fps used.', name);
     }
     const displayFormat = Number(props.get('MZ.Sequence.VideoTimeDisplayFormat'));
     const dropFrame = DISPLAY_FORMATS[displayFormat]?.dropFrame ?? false;
 
     const rect = parseRect(textAt(videoGroup, 'FrameRect'));
-    if (!rect) this.issue('warning', 'SEQUENCE_SIZE_UNKNOWN', 'Dimensioni del fotogramma non leggibili: usato 1920×1080.', name);
+    if (!rect) this.issue('warning', 'SEQUENCE_SIZE_UNKNOWN', 'Frame size could not be read: 1920×1080 used.', name);
     const pixelAspect = parseRatio(textAt(videoGroup, 'PixelAspectRatio')) ?? { num: 1, den: 1 };
     const fieldType = textAt(videoGroup, 'FieldType');
     const fieldOrder: FieldOrder = fieldType === '1' ? 'upper' : fieldType === '2' ? 'lower' : 'progressive';
@@ -252,7 +252,7 @@ class PrprojParser {
       this.issue(
         'info',
         'CAPTIONS_SKIPPED',
-        `${captionItemCount} elementi di sottotitoli non hanno un equivalente nel formato di destinazione e non vengono convertiti.`,
+        `Captions have no equivalent in the target format and are not converted: ${captionItemCount}.`,
         name,
       );
     }
@@ -337,7 +337,7 @@ class PrprojParser {
     return tracks;
   }
 
-  // ─────────────────────────────── Clip ───────────────────────────────
+  // ─────────────────────────────── Clips ──────────────────────────────
 
   private isDisabled(itemEl: Element): boolean {
     const scopes = [itemEl, child(itemEl, 'ClipTrackItem'), at(itemEl, 'ClipTrackItem/TrackItem')];
@@ -351,14 +351,14 @@ class PrprojParser {
   private parseClipItem(itemEl: Element, kind: ClipKind, context: string): ClipModel | null {
     const cti = child(itemEl, 'ClipTrackItem');
     if (!cti) {
-      this.issue('warning', 'CLIP_UNREADABLE', `Elemento di timeline "${itemEl.tagName}" non riconosciuto: ignorato.`, context);
+      this.issue('warning', 'CLIP_UNREADABLE', `Unrecognized timeline element "${itemEl.tagName}": ignored.`, context);
       return null;
     }
     const ti = child(cti, 'TrackItem');
     const startTicks = parseTicks(textAt(ti, 'Start')) ?? 0n;
     const endTicks = parseTicks(textAt(ti, 'End'));
     if (endTicks === null || endTicks <= startTicks) {
-      this.issue('warning', 'CLIP_INVALID_RANGE', 'Clip con intervallo non valido: ignorata.', context);
+      this.issue('warning', 'CLIP_INVALID_RANGE', 'Clip with an invalid range: ignored.', context);
       return null;
     }
     const sub = this.table.deref(child(cti, 'SubClip'));
@@ -376,7 +376,7 @@ class PrprojParser {
       outTicks = inTicks + BigInt(Math.round(Number(durTicks) * factor));
     }
     if (!Number.isFinite(speed) || speed === 0) {
-      // Velocità non salvata: la si ricava dal rapporto sorgente/timeline.
+      // Speed not saved: derive it from the source/timeline ratio.
       const ratio = Number(outTicks - inTicks) / Number(durTicks);
       speed = ratio > 0 && Math.abs(ratio - 1) > 0.0005 ? Number(ratio.toFixed(6)) : 1;
     }
@@ -393,7 +393,7 @@ class PrprojParser {
       }
     }
     if (!media && !nestedSequenceId) {
-      this.issue('warning', 'CLIP_NO_SOURCE', 'Clip senza sorgente risolvibile: esportata come offline.', context);
+      this.issue('warning', 'CLIP_NO_SOURCE', 'Clip whose source could not be resolved: exported as offline.', context);
     }
 
     if (kind === 'audio' && media && media.audioChannels === undefined) {
@@ -403,7 +403,7 @@ class PrprojParser {
           const arr = JSON.parse(layout);
           if (Array.isArray(arr) && arr.length > 0) media.audioChannels = arr.length;
         } catch {
-          /* layout non interpretabile: si lascia indefinito */
+          /* layout not readable: leave it undefined */
         }
       }
     }
@@ -481,7 +481,7 @@ class PrprojParser {
     if (!infinite) {
       const duration =
         parseTicks(textAt(vs, 'Duration')) ?? parseTicks(textAt(as, 'Duration')) ?? parseTicks(textAt(sourceEl, 'OriginalDuration'));
-      // 2^63-1 e simili indicano "indefinito".
+      // 2^63-1 and similar values mean "undefined".
       if (duration !== null && duration > 0n && duration < 9223372036854775807n) media.durationTicks = duration;
     }
     for (const tag of ['TimecodeStart', 'MediaStart', 'StartTime', 'Start']) {
@@ -492,7 +492,7 @@ class PrprojParser {
       }
     }
     if (media.timecodeStartTicks !== undefined && media.frameRate) {
-      // Accetta il valore solo se cade su un fotogramma: evita di interpretare campi omonimi.
+      // Accept the value only if it falls on a frame: avoids misreading fields with the same name.
       if (media.timecodeStartTicks % ticksPerFrame(media.frameRate) !== 0n) media.timecodeStartTicks = undefined;
     }
 
@@ -500,7 +500,7 @@ class PrprojParser {
     return media;
   }
 
-  // ──────────────────────────── Transizioni ────────────────────────────
+  // ──────────────────────────── Transitions ───────────────────────────
 
   private findDescendant(el: Element, pred: (e: Element) => boolean, depth = 4): Element | null {
     if (depth < 0) return null;
@@ -520,7 +520,7 @@ class PrprojParser {
     };
     let raw = search(obj);
     if (!raw) {
-      // Il nome può stare in un componente referenziato.
+      // The name may live in a referenced component.
       const refs = obj.querySelectorAll('[ObjectRef],[ObjectURef]');
       for (const r of Array.from(refs).slice(0, 8)) {
         const target = this.table.deref(r);
@@ -539,13 +539,13 @@ class PrprojParser {
     const startTicks = parseTicks(textAt(ti, 'Start')) ?? 0n;
     const endTicks = parseTicks(textAt(ti, 'End'));
     if (endTicks === null || endTicks <= startTicks) {
-      this.issue('warning', 'TRANSITION_UNREADABLE', 'Transizione non leggibile: ignorata.', context);
+      this.issue('warning', 'TRANSITION_UNREADABLE', 'Transition could not be read: ignored.', context);
       return null;
     }
     let name = this.transitionName(obj);
     if (!name) {
       name = kind === 'video' ? 'Cross Dissolve' : 'Cross Fade (+3dB)';
-      this.issue('info', 'TRANSITION_NAME_DEFAULT', `Tipo di transizione non determinabile: esportata come "${name}".`, context);
+      this.issue('info', 'TRANSITION_NAME_DEFAULT', `Transition type could not be determined: exported as "${name}".`, context);
     }
     return {
       id: `t${++this.clipCounter}`,
@@ -567,7 +567,7 @@ class PrprojParser {
     return 'center';
   }
 
-  // ─────────────────────────── Collegamenti ───────────────────────────
+  // ─────────────────────────────── Links ──────────────────────────────
 
   private assignLinks(seqEl: Element, clipByElement: Map<Element, ClipModel>): void {
     let group = 0;
@@ -602,7 +602,7 @@ class PrprojParser {
         }
       }
     }
-    // Ripiego: stessa ripresa, stessa posizione, tipi diversi ⇒ collegate.
+    // Fallback: same source, same position, different kinds ⇒ linked.
     const buckets = new Map<string, ClipModel[]>();
     for (const clip of clipByElement.values()) {
       if (clip.linkGroup !== undefined || !clip.masterClipId) continue;
@@ -620,7 +620,7 @@ class PrprojParser {
     }
   }
 
-  // ───────────────────────────── Marker ─────────────────────────────
+  // ────────────────────────────── Markers ─────────────────────────────
 
   private parseMarkers(ref: Element | null, context: string): MarkerModel[] {
     const obj = this.table.deref(ref);
@@ -631,7 +631,7 @@ class PrprojParser {
       const dva = textAt(markerObj, 'DVAMarker');
       if (!dva) continue;
       try {
-        // I tick vanno letti come stringhe per non perdere precisione.
+        // Ticks must be read as strings to keep their precision.
         const data = JSON.parse(dva.replace(/"ticks"\s*:\s*(-?\d+)/g, '"ticks":"$1"'));
         const m = data.DVAMarker ?? data;
         const start = parseTicks(m.mStartTime?.ticks);
@@ -645,7 +645,7 @@ class PrprojParser {
           color: m.mColor !== undefined ? String(m.mColor) : undefined,
         });
       } catch {
-        this.issue('warning', 'MARKER_UNREADABLE', 'Un marker non è leggibile ed è stato ignorato.', context);
+        this.issue('warning', 'MARKER_UNREADABLE', 'A marker could not be read and was ignored.', context);
       }
     }
     markers.sort((a, b) => (a.startTicks < b.startTicks ? -1 : a.startTicks > b.startTicks ? 1 : 0));
@@ -653,18 +653,18 @@ class PrprojParser {
   }
 }
 
-/** Converte il documento XML di un .prproj nel modello intermedio. */
+/** Converts the XML document of a .prproj into the intermediate model. */
 export function parsePremiereProject(doc: Document, fileName: string): ProjectModel {
   const root = doc.documentElement;
   if (!root || root.tagName !== 'PremiereData') {
-    throw new ConversionError('NOT_PREMIERE', 'Il documento non è un progetto Premiere Pro.', 'Carica il file .prproj del progetto.');
+    throw new ConversionError('NOT_PREMIERE', 'The document is not a Premiere Pro project.', 'Upload the project\'s .prproj file.');
   }
   const model = new PrprojParser(root).parse(fileName);
   if (model.sequences.length === 0) {
     throw new ConversionError(
       'NO_SEQUENCES',
-      'Il progetto non contiene sequenze da convertire.',
-      'Apri il progetto in Premiere Pro e verifica che contenga almeno una sequenza.',
+      'The project has no sequences to convert.',
+      'Open the project in Premiere Pro and check that it contains at least one sequence.',
     );
   }
   return model;

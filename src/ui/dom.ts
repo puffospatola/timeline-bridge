@@ -1,9 +1,9 @@
-/** Piccole utilità DOM senza dipendenze. */
+/** Small DOM helpers with no dependencies. */
 
 type Child = Node | string | number | false | null | undefined;
 type Attrs = Record<string, string | number | boolean | EventListener | undefined | null>;
 
-/** Crea un elemento: h('button', { class: 'btn', onclick: fn }, 'Testo'). */
+/** Creates an element: h('button', { class: 'btn', onclick: fn }, 'Text'). */
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: (Child | Child[])[]): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs)) {
@@ -24,7 +24,7 @@ export function append(parent: Node, children: (Child | Child[])[]): void {
   }
 }
 
-/** Sostituisce il contenuto di un elemento. */
+/** Replaces the content of an element. */
 export function mount(parent: Element, ...children: (Child | Child[])[]): void {
   parent.replaceChildren();
   append(parent, children);
@@ -32,7 +32,7 @@ export function mount(parent: Element, ...children: (Child | Child[])[]): void {
 
 export function $(selector: string, root: ParentNode = document): HTMLElement {
   const el = root.querySelector<HTMLElement>(selector);
-  if (!el) throw new Error(`Elemento non trovato: ${selector}`);
+  if (!el) throw new Error(`Element not found: ${selector}`);
   return el;
 }
 
@@ -45,18 +45,18 @@ export function formatBytes(bytes: number): string {
     v /= 1024;
     u++;
   }
-  return `${v.toLocaleString('it-IT', { maximumFractionDigits: v < 10 ? 1 : 0 })} ${units[u]}`;
+  return `${v.toLocaleString('en-US', { maximumFractionDigits: v < 10 ? 1 : 0 })} ${units[u]}`;
 }
 
 export function formatMs(ms: number): string {
-  return ms < 1 ? '< 1 ms' : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toLocaleString('it-IT', { maximumFractionDigits: 1 })} s`;
+  return ms < 1 ? '< 1 ms' : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })} s`;
 }
 
 export function plural(n: number, one: string, many: string): string {
-  return `${n.toLocaleString('it-IT')} ${n === 1 ? one : many}`;
+  return `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 }
 
-/** Lascia respirare il browser (aggiorna lo stato prima di un lavoro pesante). */
+/** Lets the browser breathe (paints the state before heavy work). */
 export function nextFrame(): Promise<void> {
   return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 }

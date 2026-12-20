@@ -1,6 +1,6 @@
 /**
- * Anteprima schematica della timeline di una sequenza: tracce, clip,
- * transizioni e marker nelle loro posizioni reali.
+ * Schematic preview of a sequence timeline: tracks, clips, transitions
+ * and markers at their real positions.
  */
 import type { ClipModel, SequenceModel, TrackModel } from '../core/model';
 import { framesToTimecode, ticksPerFrame, ticksToFrames } from '../core/time';
@@ -16,7 +16,7 @@ function clipClass(clip: ClipModel): string {
   return cls.join(' ');
 }
 
-/** Intervallo "rotondo" del righello in fotogrammi. */
+/** "Round" ruler interval in frames. */
 function rulerStep(totalFrames: number, fps: number): number {
   const seconds = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
   const target = totalFrames / 6;
@@ -47,7 +47,7 @@ export function renderTimeline(seq: SequenceModel): HTMLElement {
         {
           class: clipClass(clip),
           style: `left:${pct(clip.startTicks)};width:${span.toFixed(3)}%`,
-          title: `${clip.name}\n${tc(clip.startTicks)} → ${tc(clip.endTicks)}${speed}${clip.enabled ? '' : ' · disattivata'}`,
+          title: `${clip.name}\n${tc(clip.startTicks)} → ${tc(clip.endTicks)}${speed}${clip.enabled ? '' : ' · disabled'}`,
         },
         h('span', {}, clip.name),
       );
@@ -81,11 +81,11 @@ export function renderTimeline(seq: SequenceModel): HTMLElement {
   const audio = seq.audioTracks.map(lane);
   return h(
     'div',
-    { class: `timeline ${empty ? 'is-empty' : ''}`, role: 'img', 'aria-label': `Anteprima della timeline di ${seq.name}` },
+    { class: `timeline ${empty ? 'is-empty' : ''}`, role: 'img', 'aria-label': `Timeline preview of ${seq.name}` },
     h('div', { class: 'tl-ruler' }, h('div', { class: 'tl-label' }), h('div', { class: 'tl-lane' }, ticks, markers)),
     h('div', { class: 'tl-group tl-group-video' }, video),
     h('div', { class: 'tl-divider' }),
     h('div', { class: 'tl-group tl-group-audio' }, audio),
-    empty ? h('div', { class: 'tl-empty' }, 'Sequenza vuota: verranno esportati formato, tracce e marker.') : null,
+    empty ? h('div', { class: 'tl-empty' }, 'Empty sequence: its format, tracks and markers will be exported.') : null,
   );
 }

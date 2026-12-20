@@ -1,6 +1,6 @@
 import { ConversionError } from '../errors';
 
-/** Esito di un controllo di buona formazione. */
+/** Result of a well-formedness check. */
 export interface WellFormedness {
   ok: boolean;
   message?: string;
@@ -20,13 +20,13 @@ function describe(err: Element): WellFormedness {
   const m = /line(?: number)?\s*(\d+)(?:[^\d]+column\s*(\d+))?/i.exec(text) ?? /(\d+):(\d+)/.exec(text);
   return {
     ok: false,
-    message: text || 'XML non ben formato',
+    message: text || 'XML is not well-formed',
     line: m ? Number(m[1]) : undefined,
     column: m && m[2] ? Number(m[2]) : undefined,
   };
 }
 
-/** Analizza un testo XML; lancia ConversionError se non è ben formato. */
+/** Parses an XML text; throws ConversionError if it is not well-formed. */
 export function parseXml(text: string): Document {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
   const err = parserErrorOf(doc);
@@ -34,14 +34,14 @@ export function parseXml(text: string): Document {
     const d = describe(err);
     throw new ConversionError(
       'XML_MALFORMED',
-      `Il contenuto XML non è ben formato${d.line ? ` (riga ${d.line})` : ''}.`,
-      'Il file potrebbe essere danneggiato o troncato. Prova a salvarlo di nuovo da Premiere Pro.',
+      `The XML content is not well-formed${d.line ? ` (line ${d.line})` : ''}.`,
+      'The file may be damaged or truncated. Try saving it again from Premiere Pro.',
     );
   }
   return doc;
 }
 
-/** Verifica la buona formazione senza lanciare eccezioni. */
+/** Checks well-formedness without throwing. */
 export function checkWellFormed(text: string): WellFormedness {
   try {
     const doc = new DOMParser().parseFromString(text, 'application/xml');

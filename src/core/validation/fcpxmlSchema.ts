@@ -1,8 +1,8 @@
 /**
- * Schema FCPXML 1.9 trascritto dalla DTD di Apple (FCPXMLv1_9.dtd).
- * Copre gli elementi che l'esportatore può generare più quelli che la DTD
- * ammette negli stessi punti; un elemento fuori da questo insieme viene
- * segnalato. Le entità parametriche della DTD sono espanse qui sotto.
+ * FCPXML 1.9 schema transcribed from Apple's DTD (FCPXMLv1_9.dtd).
+ * It covers the elements the exporter can generate plus those the DTD
+ * allows in the same places; any element outside this set is reported.
+ * The DTD's parameter entities are expanded below.
  */
 import { parseFcpTime } from '../time';
 import type { AttrSpec, ElementSpec, SchemaSpec, SemanticContext } from './engine';
@@ -219,7 +219,7 @@ const elements: Record<string, ElementSpec> = {
   string: { text: 'string' },
 };
 
-// ───────────────────────────── Semantica ─────────────────────────────
+// ───────────────────────────── Semantics ─────────────────────────────
 
 type Q = [bigint, bigint];
 const add = (a: Q, b: Q): Q => [a[0] * b[1] + b[0] * a[1], a[1] * b[1]];
@@ -247,13 +247,13 @@ function semantic(ctx: SemanticContext): void {
     const spine = Array.from(seq.children).find((c) => c.tagName === 'spine');
     if (!spine) continue;
 
-    // Storyline principale contigua: ogni elemento inizia dove finisce il precedente.
+    // Contiguous primary storyline: each element starts where the previous one ends.
     let expected: Q = [0n, 1n];
     let first = true;
     for (const item of Array.from(spine.children)) {
       if (item.tagName === 'transition') continue;
       if (!SPINE_ITEMS.has(item.tagName)) continue;
-      if (item.hasAttribute('lane')) ctx.error(item, `Gli elementi della storyline principale non devono avere l'attributo lane.`);
+      if (item.hasAttribute('lane')) ctx.error(item, `Elements of the primary storyline must not have a lane attribute.`);
       const offset = timeAttr(item, 'offset', [0n, 1n]);
       const duration = timeAttr(item, 'duration');
       if (!offset || !duration) continue;
@@ -261,32 +261,32 @@ function semantic(ctx: SemanticContext): void {
         expected = offset;
         first = false;
       } else if (cmp(offset, expected) !== 0) {
-        ctx.error(item, `Storyline non contigua: offset ${fmt(offset)}, atteso ${fmt(expected)}.`);
+        ctx.error(item, `Storyline is not contiguous: offset ${fmt(offset)}, expected ${fmt(expected)}.`);
       }
-      if (cmp(duration, [0n, 1n]) <= 0) ctx.error(item, 'Durata nulla o negativa.');
+      if (cmp(duration, [0n, 1n]) <= 0) ctx.error(item, 'Zero or negative duration.');
       if (frame && (!isMultiple(offset, frame) || !isMultiple(duration, frame))) {
-        ctx.warn(item, 'Offset o durata non allineati al fotogramma della sequenza: Final Cut potrebbe segnalarlo.');
+        ctx.warn(item, 'Offset or duration not aligned to the sequence frames: Final Cut may report it.');
       }
       expected = add(offset, duration);
     }
     const seqDuration = timeAttr(seq, 'duration');
     if (seqDuration && !first && cmp(seqDuration, expected) !== 0) {
-      ctx.warn(seq, `Durata della sequenza (${fmt(seqDuration)}) diversa dalla lunghezza della storyline (${fmt(expected)}).`);
+      ctx.warn(seq, `Sequence duration (${fmt(seqDuration)}) differs from the storyline length (${fmt(expected)}).`);
     }
   }
 
-  // Clip collegate: devono avere una lane.
+  // Connected clips: they must have a lane.
   for (const el of Array.from(doc.getElementsByTagName('*'))) {
     const parent = el.parentElement;
     if (!parent || !ANCHORABLE.has(el.tagName) || parent.tagName === 'spine' || parent.tagName === 'event') continue;
     if (!SPINE_ITEMS.has(parent.tagName)) continue;
     const lane = el.getAttribute('lane');
-    if (lane === null || lane === '0') ctx.warn(el, 'Clip collegata senza lane: verrà inserita dentro la clip genitore.');
+    if (lane === null || lane === '0') ctx.warn(el, 'Connected clip without a lane: it will be placed inside its parent clip.');
     const duration = timeAttr(el, 'duration');
-    if (duration && cmp(duration, [0n, 1n]) <= 0) ctx.error(el, 'Durata nulla o negativa.');
+    if (duration && cmp(duration, [0n, 1n]) <= 0) ctx.error(el, 'Zero or negative duration.');
   }
 
-  // Clip entro i limiti del media (se non c'è una rimappatura del tempo).
+  // Clips within the media range (when there is no time remapping).
   for (const clip of Array.from(doc.getElementsByTagName('asset-clip'))) {
     const asset = ids.get(clip.getAttribute('ref') ?? '');
     if (!asset || asset.tagName !== 'asset') continue;
@@ -296,19 +296,19 @@ function semantic(ctx: SemanticContext): void {
     const start = timeAttr(clip, 'start', aStart);
     const duration = timeAttr(clip, 'duration');
     if (!aDur || !start || !duration || aDur[0] === 0n) continue;
-    if (cmp(start, aStart) < 0) ctx.warn(clip, 'Il punto di attacco precede l\'inizio del media.');
-    if (cmp(add(start, duration), add(aStart, aDur)) > 0) ctx.warn(clip, 'Il punto di uscita supera la fine del media.');
+    if (cmp(start, aStart) < 0) ctx.warn(clip, 'The in point is before the start of the media.');
+    if (cmp(add(start, duration), add(aStart, aDur)) > 0) ctx.warn(clip, 'The out point is past the end of the media.');
   }
 
   for (const rep of Array.from(doc.getElementsByTagName('media-rep'))) {
     const src = rep.getAttribute('src') ?? '';
-    if (!src.startsWith('file://')) ctx.warn(rep, `Il percorso del media non è un URL file:// (${src}).`);
+    if (!src.startsWith('file://')) ctx.warn(rep, `The media path is not a file:// URL (${src}).`);
   }
 }
 
 export const fcpxmlSchema: SchemaSpec = {
   id: 'fcpxml-1.9',
-  name: 'FCPXML 1.9 (DTD Apple)',
+  name: 'FCPXML 1.9 (Apple DTD)',
   root: 'fcpxml',
   elements,
   semantic,

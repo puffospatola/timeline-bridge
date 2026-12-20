@@ -9,7 +9,7 @@ export type { ValidationMessage, ValidationReport } from './engine';
 
 export const builtInSchemas = { xmeml: xmemlSchema, fcpxml: fcpxmlSchema } as const;
 
-/** Validazione con lo schema integrato del formato. */
+/** Validation with the format's built-in schema. */
 export function validateOutput(xml: string, format: ExportFormatId): ValidationReport {
   return validateDocument(xml, builtInSchemas[format]);
 }
@@ -41,16 +41,16 @@ export function schemaKindFromFileName(name: string, text: string): CustomSchema
 }
 
 /**
- * Valida con uno schema fornito dall'utente (XSD, DTD o RelaxNG) usando
- * libxml2 compilato in WebAssembly: tutto avviene in locale.
+ * Validates against a schema supplied by the user (XSD, DTD or RelaxNG).
+ * XSD and RelaxNG use libxml2 compiled to WebAssembly: everything is local.
  */
 export async function validateWithCustomSchema(xml: string, schema: CustomSchema): Promise<CustomValidationResult> {
   const t0 = performance.now();
   if (schema.kind === 'dtd') return validateWithDtd(xml, schema, t0);
   const { validateXML, memoryPages } = await import('xmllint-wasm');
   const schemaFile = `schema.${schema.kind}`;
-  const docFile = 'documento.xml';
-  // Memoria proporzionata al documento (libxml2 tiene l'albero in RAM).
+  const docFile = 'document.xml';
+  // Memory proportional to the document (libxml2 keeps the tree in RAM).
   const needed = Math.ceil((xml.length * 12) / (64 * 1024)) + memoryPages.defaultInitialMemoryPages;
   const maxMemoryPages = Math.min(memoryPages.max, Math.max(memoryPages.defaultMaxMemoryPages, needed));
   const common = { xml: [{ fileName: docFile, contents: xml }], maxMemoryPages };
@@ -66,29 +66,29 @@ export async function validateWithCustomSchema(xml: string, schema: CustomSchema
     line: e.loc?.fileName === docFile ? e.loc.lineNumber : undefined,
   }));
   if (!result.valid && messages.length === 0) {
-    messages.push({ level: 'error', source: 'schema', message: result.rawOutput.trim() || 'Validazione non riuscita.' });
+    messages.push({ level: 'error', source: 'schema', message: result.rawOutput.trim() || 'Validation failed.' });
   }
   return { schemaName: schema.fileName, valid: result.valid, messages, durationMs: performance.now() - t0 };
 }
 
-/** Validazione DTD con il motore interno (la build WASM di libxml2 non la include). */
+/** DTD validation with the internal engine (the libxml2 WASM build does not include it). */
 function validateWithDtd(xml: string, schema: CustomSchema, t0: number): CustomValidationResult {
   let dtd: ParsedDtd;
   try {
     dtd = parseDtd(schema.text);
   } catch (e) {
     const message = e instanceof DtdError ? e.message : String(e);
-    return { schemaName: schema.fileName, valid: false, messages: [{ level: 'error', source: 'schema', message: `DTD non leggibile: ${message}` }], durationMs: performance.now() - t0 };
+    return { schemaName: schema.fileName, valid: false, messages: [{ level: 'error', source: 'schema', message: `DTD could not be read: ${message}` }], durationMs: performance.now() - t0 };
   }
   const wf = checkWellFormed(xml);
   if (!wf.ok) {
-    return { schemaName: schema.fileName, valid: false, messages: [{ level: 'error', source: 'xml', message: `XML non ben formato: ${wf.message ?? ''}`, line: wf.line }], durationMs: performance.now() - t0 };
+    return { schemaName: schema.fileName, valid: false, messages: [{ level: 'error', source: 'xml', message: `XML is not well-formed: ${wf.message ?? ''}`, line: wf.line }], durationMs: performance.now() - t0 };
   }
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   const rootName = doc.documentElement.tagName;
   const doctypeName = doc.doctype?.name;
   const spec = dtdSchemaFor(dtd, schema.fileName, doctypeName || rootName);
   const report = validateDocument(xml, spec);
-  const messages = report.messages.map((m) => ({ ...m, source: m.source === 'struttura' ? ('schema' as const) : m.source }));
+  const messages = report.messages.map((m) => ({ ...m, source: m.source === 'structure' ? ('schema' as const) : m.source }));
   return { schemaName: schema.fileName, valid: report.valid, messages, durationMs: performance.now() - t0 };
 }

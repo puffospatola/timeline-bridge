@@ -1,12 +1,12 @@
 /**
- * Motore di validazione strutturale.
+ * Structural validation engine.
  *
- * Ogni formato è descritto da uno SchemaSpec: per ciascun elemento il
- * modello di contenuto (stessa sintassi delle DTD: "a? (b | c)* d+"),
- * gli attributi ammessi con tipo e obbligatorietà, il testo ammesso.
- * Il modello di contenuto viene compilato in un'espressione regolare sulla
- * sequenza dei nomi dei figli, quindi la verifica dell'ordine è esatta.
- * Poi lo schema può aggiungere controlli semantici (riferimenti, tempi…).
+ * Each format is described by a SchemaSpec: for every element, the content
+ * model (same syntax as DTDs: "a? (b | c)* d+"), the allowed attributes with
+ * their type and whether they are required, and the allowed text.
+ * The content model is compiled into a regular expression over the sequence
+ * of child names, so the order check is exact.
+ * The schema can then add semantic checks (references, times…).
  */
 import { checkWellFormed } from '../xml/parse';
 
@@ -16,7 +16,7 @@ export interface AttrSpec {
   type?: AttrType;
   required?: boolean;
   values?: string[];
-  /** Per gli IDREF: nomi degli elementi a cui può puntare. */
+  /** For IDREFs: names of the elements it may point to. */
   refTo?: string[];
   fixed?: string;
 }
@@ -24,11 +24,11 @@ export interface AttrSpec {
 export type TextType = 'string' | 'int' | 'uint' | 'boolTF' | 'enum' | 'url';
 
 export interface ElementSpec {
-  /** Modello di contenuto; assente = vuoto (EMPTY). */
+  /** Content model; absent = empty (EMPTY). */
   content?: string;
-  /** Figli obbligatori (utile per modelli "in qualsiasi ordine"). */
+  /** Required children (useful for "any order" models). */
   requiredChildren?: string[];
-  /** Testo: assente = non ammesso. */
+  /** Text: absent = not allowed. */
   text?: TextType;
   textValues?: string[];
   attrs?: Record<string, AttrSpec>;
@@ -37,7 +37,7 @@ export interface ElementSpec {
 
 export interface ValidationMessage {
   level: 'error' | 'warning';
-  source: 'xml' | 'struttura' | 'semantica' | 'schema';
+  source: 'xml' | 'structure' | 'semantics' | 'schema';
   message: string;
   path?: string;
   line?: number;
@@ -55,7 +55,7 @@ export interface SchemaSpec {
   name: string;
   root: string;
   elements: Record<string, ElementSpec>;
-  /** Regole specifiche per contesto, chiave "genitore/figlio". */
+  /** Context-specific rules, keyed "parent/child". */
   contextual?: Record<string, ElementSpec>;
   semantic?: (ctx: SemanticContext) => void;
 }
@@ -74,11 +74,11 @@ export interface ValidationReport {
 
 const MAX_MESSAGES = 500;
 
-// ───────────────────────── Modelli di contenuto ─────────────────────────
+// ────────────────────────── Content models ──────────────────────────
 
 const compiled = new Map<string, RegExp>();
 
-/** Compila un modello DTD-like in RegExp sulla stringa "nome1,nome2,…,". */
+/** Compiles a DTD-like model into a RegExp over the string "name1,name2,…,". */
 export function compileContentModel(model: string): RegExp {
   const cached = compiled.get(model);
   if (cached) return cached;
@@ -87,7 +87,7 @@ export function compileContentModel(model: string): RegExp {
   let m: RegExpExecArray | null;
   let consumed = 0;
   while ((m = re.exec(model))) {
-    if (m.index !== consumed) throw new Error(`Modello di contenuto non valido: ${model}`);
+    if (m.index !== consumed) throw new Error(`Invalid content model: ${model}`);
     consumed = re.lastIndex;
     const tok = m[1];
     if (tok === '(') out += '(?:';
@@ -95,47 +95,47 @@ export function compileContentModel(model: string): RegExp {
     else if (tok === ',') continue;
     else out += `(?:${tok.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')},)`;
   }
-  if (consumed !== model.length) throw new Error(`Modello di contenuto non valido: ${model}`);
+  if (consumed !== model.length) throw new Error(`Invalid content model: ${model}`);
   const rx = new RegExp(`^(?:${out})$`);
   compiled.set(model, rx);
   return rx;
 }
 
-// ───────────────────────────── Valori ─────────────────────────────
+// ───────────────────────────── Values ─────────────────────────────
 
 const TIME_RE = /^-?\d+(\/[1-9]\d*)?s$/;
 
 function checkValue(type: AttrType | TextType, value: string, values?: string[]): string | null {
   switch (type) {
     case 'time':
-      return TIME_RE.test(value) ? null : `"${value}" non è un tempo FCPXML valido (es. "5s" o "1001/30000s")`;
+      return TIME_RE.test(value) ? null : `"${value}" is not a valid FCPXML time (e.g. "5s" or "1001/30000s")`;
     case 'int':
-      return /^-?\d+$/.test(value) ? null : `"${value}" non è un intero`;
+      return /^-?\d+$/.test(value) ? null : `"${value}" is not an integer`;
     case 'uint':
-      return /^\d+$/.test(value) ? null : `"${value}" non è un intero non negativo`;
+      return /^\d+$/.test(value) ? null : `"${value}" is not a non-negative integer`;
     case 'bool01':
-      return value === '0' || value === '1' ? null : `"${value}" deve essere 0 o 1`;
+      return value === '0' || value === '1' ? null : `"${value}" must be 0 or 1`;
     case 'boolTF':
-      return value === 'TRUE' || value === 'FALSE' ? null : `"${value}" deve essere TRUE o FALSE`;
+      return value === 'TRUE' || value === 'FALSE' ? null : `"${value}" must be TRUE or FALSE`;
     case 'enum':
-      return values && !values.includes(value) ? `"${value}" non è tra i valori ammessi (${values.join(', ')})` : null;
+      return values && !values.includes(value) ? `"${value}" is not one of the allowed values (${values.join(', ')})` : null;
     case 'url':
-      return /^[a-z][a-z0-9+.-]*:/i.test(value) ? null : `"${value}" non è un URL`;
+      return /^[a-z][a-z0-9+.-]*:/i.test(value) ? null : `"${value}" is not a URL`;
     case 'id':
     case 'idref':
-      return /^[A-Za-z_:][\w.:-]*$/.test(value) ? null : `"${value}" non è un nome XML valido`;
+      return /^[A-Za-z_:][\w.:-]*$/.test(value) ? null : `"${value}" is not a valid XML name`;
     case 'idrefs':
-      return /^\s*[A-Za-z_:][\w.:-]*(\s+[A-Za-z_:][\w.:-]*)*\s*$/.test(value) ? null : `"${value}" non è un elenco di riferimenti valido`;
+      return /^\s*[A-Za-z_:][\w.:-]*(\s+[A-Za-z_:][\w.:-]*)*\s*$/.test(value) ? null : `"${value}" is not a valid list of references`;
     case 'nmtoken':
-      return /^[\w.:-]+$/.test(value) ? null : `"${value}" non è un NMTOKEN valido`;
+      return /^[\w.:-]+$/.test(value) ? null : `"${value}" is not a valid NMTOKEN`;
     case 'nmtokens':
-      return /^\s*[\w.:-]+(\s+[\w.:-]+)*\s*$/.test(value) ? null : `"${value}" non è un elenco di NMTOKEN valido`;
+      return /^\s*[\w.:-]+(\s+[\w.:-]+)*\s*$/.test(value) ? null : `"${value}" is not a valid list of NMTOKENs`;
     default:
       return null;
   }
 }
 
-/** Percorso leggibile di un elemento, es. /fcpxml/library/event/project[2]/sequence. */
+/** Readable path of an element, e.g. /fcpxml/library/event/project[2]/sequence. */
 export function elementPath(el: Element): string {
   const parts: string[] = [];
   let cur: Element | null = el;
@@ -152,7 +152,7 @@ export function elementPath(el: Element): string {
   return '/' + parts.join('/');
 }
 
-/** Riga di inizio di ciascun tag di apertura, nell'ordine del documento. */
+/** Start line of each opening tag, in document order. */
 function startTagLines(text: string): number[] {
   const lines: number[] = [];
   let line = 1;
@@ -162,7 +162,7 @@ function startTagLines(text: string): number[] {
     else if (ch === 60 /* < */) {
       const next = text[i + 1];
       if (next === '!') {
-        // commento, CDATA o DOCTYPE: salta fino alla chiusura
+        // comment, CDATA or DOCTYPE: skip to its end
         const close = text.startsWith('<!--', i) ? '-->' : text.startsWith('<![CDATA[', i) ? ']]>' : '>';
         const end = text.indexOf(close, i);
         if (end < 0) break;
@@ -176,7 +176,7 @@ function startTagLines(text: string): number[] {
   return lines;
 }
 
-// ─────────────────────────── Validazione ───────────────────────────
+// ─────────────────────────── Validation ───────────────────────────
 
 export function validateDocument(text: string, spec: SchemaSpec): ValidationReport {
   const t0 = performance.now();
@@ -200,7 +200,7 @@ export function validateDocument(text: string, spec: SchemaSpec): ValidationRepo
   const wellFormed = wf.ok;
   if (!wf.ok) {
     errorCount++;
-    messages.push({ level: 'error', source: 'xml', message: `XML non ben formato: ${wf.message ?? ''}`.trim(), line: wf.line });
+    messages.push({ level: 'error', source: 'xml', message: `XML is not well-formed: ${wf.message ?? ''}`.trim(), line: wf.line });
     return report();
   }
 
@@ -220,10 +220,10 @@ export function validateDocument(text: string, spec: SchemaSpec): ValidationRepo
 
   const root = doc.documentElement;
   if (root.tagName !== spec.root) {
-    push('error', 'struttura', root, `Elemento radice <${root.tagName}> inatteso: atteso <${spec.root}>.`);
+    push('error', 'structure', root, `Unexpected root element <${root.tagName}>: expected <${spec.root}>.`);
   }
 
-  // Visita in ordine di documento (iterativa: nessun limite di profondità).
+  // Visit in document order (iterative: no depth limit).
   const stack: Element[] = [root];
   while (stack.length) {
     const el = stack.pop()!;
@@ -234,76 +234,76 @@ export function validateDocument(text: string, spec: SchemaSpec): ValidationRepo
     const parent = el.parentElement;
     const elSpec = (parent && spec.contextual?.[`${parent.tagName}/${el.tagName}`]) ?? spec.elements[el.tagName];
     if (!elSpec) {
-      push('error', 'struttura', el, `Elemento <${el.tagName}> non previsto dallo schema ${spec.name}.`);
+      push('error', 'structure', el, `Element <${el.tagName}> is not defined in the ${spec.name} schema.`);
       continue;
     }
 
-    // Figli
+    // Children
     const childNames = Array.from(el.children, (c) => c.tagName);
     if (elSpec.content === undefined) {
-      if (childNames.length > 0) push('error', 'struttura', el, `<${el.tagName}> deve essere vuoto ma contiene <${childNames[0]}>.`);
+      if (childNames.length > 0) push('error', 'structure', el, `<${el.tagName}> must be empty but contains <${childNames[0]}>.`);
     } else if (elSpec.content !== 'ANY') {
       const rx = compileContentModel(elSpec.content);
       if (!rx.test(childNames.map((n) => n + ',').join(''))) {
-        const found = childNames.length ? childNames.join(', ') : 'nessun figlio';
-        push('error', 'struttura', el, `Contenuto non valido per <${el.tagName}>: trovato (${found}); atteso (${elSpec.content.replace(/\s+/g, ' ')}).`);
+        const found = childNames.length ? childNames.join(', ') : 'no children';
+        push('error', 'structure', el, `Invalid content for <${el.tagName}>: found (${found}); expected (${elSpec.content.replace(/\s+/g, ' ')}).`);
       }
     }
     for (const req of elSpec.requiredChildren ?? []) {
-      if (!childNames.includes(req)) push('error', 'struttura', el, `<${el.tagName}> richiede l'elemento <${req}>.`);
+      if (!childNames.includes(req)) push('error', 'structure', el, `<${el.tagName}> requires the element <${req}>.`);
     }
 
-    // Testo
+    // Text
     let textContent = '';
     for (let n = el.firstChild; n; n = n.nextSibling) {
       if (n.nodeType === 3 || n.nodeType === 4) textContent += n.nodeValue ?? '';
     }
     const trimmed = textContent.trim();
     if (trimmed && !elSpec.text) {
-      push('error', 'struttura', el, `<${el.tagName}> non ammette testo.`);
+      push('error', 'structure', el, `<${el.tagName}> does not allow text.`);
     } else if (elSpec.text && trimmed) {
       const problem = checkValue(elSpec.text, trimmed, elSpec.textValues);
-      if (problem) push('error', 'struttura', el, `<${el.tagName}>: ${problem}.`);
+      if (problem) push('error', 'structure', el, `<${el.tagName}>: ${problem}.`);
     }
 
-    // Attributi
+    // Attributes
     const attrSpecs = elSpec.attrs ?? {};
     for (const attr of Array.from(el.attributes)) {
       const a = attrSpecs[attr.name];
       if (!a) {
-        if (!elSpec.anyAttrs) push('error', 'struttura', el, `Attributo "${attr.name}" non previsto su <${el.tagName}>.`);
+        if (!elSpec.anyAttrs) push('error', 'structure', el, `Attribute "${attr.name}" is not allowed on <${el.tagName}>.`);
         continue;
       }
       if (a.fixed !== undefined && attr.value !== a.fixed) {
-        push('error', 'struttura', el, `L'attributo ${attr.name} di <${el.tagName}> deve valere "${a.fixed}".`);
+        push('error', 'structure', el, `Attribute ${attr.name} of <${el.tagName}> must be "${a.fixed}".`);
       }
       const problem = checkValue(a.type ?? 'string', attr.value, a.values);
-      if (problem) push('error', 'struttura', el, `Attributo ${attr.name} di <${el.tagName}>: ${problem}.`);
+      if (problem) push('error', 'structure', el, `Attribute ${attr.name} of <${el.tagName}>: ${problem}.`);
       if (a.type === 'id') {
-        if (ids.has(attr.value)) push('error', 'struttura', el, `ID duplicato "${attr.value}".`);
+        if (ids.has(attr.value)) push('error', 'structure', el, `Duplicate ID "${attr.value}".`);
         else ids.set(attr.value, el);
       }
       if (a.type === 'idref') idrefs.push({ el, attr: attr.name, value: attr.value, refTo: a.refTo });
       if (a.type === 'idrefs') for (const v of attr.value.trim().split(/\s+/)) if (v) idrefs.push({ el, attr: attr.name, value: v, refTo: a.refTo });
     }
     for (const [name, a] of Object.entries(attrSpecs)) {
-      if (a.required && !el.hasAttribute(name)) push('error', 'struttura', el, `Attributo obbligatorio "${name}" mancante su <${el.tagName}>.`);
+      if (a.required && !el.hasAttribute(name)) push('error', 'structure', el, `Required attribute "${name}" is missing on <${el.tagName}>.`);
     }
   }
 
   for (const r of idrefs) {
     const target = ids.get(r.value);
-    if (!target) push('error', 'struttura', r.el, `Il riferimento ${r.attr}="${r.value}" non corrisponde a nessun ID.`);
+    if (!target) push('error', 'structure', r.el, `Reference ${r.attr}="${r.value}" does not match any ID.`);
     else if (r.refTo && !r.refTo.includes(target.tagName)) {
-      push('error', 'struttura', r.el, `${r.attr}="${r.value}" punta a <${target.tagName}>, atteso ${r.refTo.map((n) => `<${n}>`).join(' o ')}.`);
+      push('error', 'structure', r.el, `${r.attr}="${r.value}" points to <${target.tagName}>, expected ${r.refTo.map((n) => `<${n}>`).join(' or ')}.`);
     }
   }
 
   spec.semantic?.({
     doc,
     ids,
-    error: (el, message) => push('error', 'semantica', el, message),
-    warn: (el, message) => push('warning', 'semantica', el, message),
+    error: (el, message) => push('error', 'semantics', el, message),
+    warn: (el, message) => push('warning', 'semantics', el, message),
   });
 
   return report();

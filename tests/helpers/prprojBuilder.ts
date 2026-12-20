@@ -1,8 +1,8 @@
 /**
- * Genera progetti .prproj sintetici con la stessa struttura a oggetti dei
- * file reali di Premiere Pro (verificata sui progetti modello 2026/2027).
- * Serve a provare casi assenti nei modelli Adobe: file su disco, audio
- * collegato, transizioni, velocità, fermo immagine, sequenze annidate.
+ * Generates synthetic .prproj projects with the same object structure as
+ * real Premiere Pro files (checked against the 2026/2027 templates).
+ * It covers cases missing from Adobe's templates: files on disk, linked
+ * audio, transitions, speed changes, stills, nested sequences.
  */
 const TPS = 254016000000n;
 
@@ -13,7 +13,7 @@ export interface Fps {
 
 export interface MediaSpec {
   key: string;
-  /** Percorso del file; assente = media generato (grafica). */
+  /** File path; absent = generated media (graphic). */
   path?: string;
   title?: string;
   video?: { rate: Fps; width: number; height: number; durationFrames?: number; still?: boolean };
@@ -23,10 +23,10 @@ export interface MediaSpec {
 export interface ClipSpec {
   media?: string;
   nested?: string;
-  /** Fotogrammi della sequenza. */
+  /** Sequence frames. */
   start: number;
   end: number;
-  /** Fotogrammi della sequenza nel tempo sorgente. */
+  /** Sequence frames in source time. */
   in?: number;
   out?: number;
   speed?: number;
@@ -93,7 +93,7 @@ export function buildPrproj(spec: ProjectSpec): string {
   const seqObj = new Map<string, { seqUid: string; projectItemUid: string; masterUid: string }>();
   const rootItems: { uid: string; bin?: string }[] = [];
 
-  // ── Media e master clip ──
+  // ── Media and master clips ──
   for (const m of spec.media) {
     const mediaUid = uid();
     const masterUid = uid();
@@ -140,13 +140,13 @@ export function buildPrproj(spec: ProjectSpec): string {
 
   for (const s of spec.sequences) seqObj.set(s.key, { seqUid: uid(), projectItemUid: uid(), masterUid: uid() });
 
-  // ── Sequenze ──
+  // ── Sequences ──
   for (const s of spec.sequences) {
     const { seqUid, projectItemUid, masterUid } = seqObj.get(s.key)!;
     const seqTpf = tpf(s.rate);
     const ticks = (frames: number) => BigInt(frames) * seqTpf;
 
-    // Master clip della sequenza (come nel pannello Progetto).
+    // Master clip of the sequence (as in the Project panel).
     const seqClips: string[] = [];
     for (const kind of ['Video', 'Audio'] as const) {
       const src = newId();
@@ -248,7 +248,7 @@ export function buildPrproj(spec: ProjectSpec): string {
     );
   }
 
-  // ── Contenitori del pannello Progetto ──
+  // ── Project panel bins ──
   const rootUid = uid();
   const bins = new Map<string, string[]>();
   const rootList: string[] = [];
@@ -274,32 +274,32 @@ export function buildPrproj(spec: ProjectSpec): string {
   return `<?xml version="1.0" encoding="UTF-8" ?>\n<PremiereData Version="3">\n<Project ObjectRef="1"/>\n${project}\n${objects.join('\n')}\n</PremiereData>\n`;
 }
 
-// ───────────────────────── Progetto di riferimento ─────────────────────────
+// ─────────────────────────── Reference project ───────────────────────────
 
 const R25: Fps = { num: 25, den: 1 };
 
 /**
- * "Montaggio di prova": 25 fps, 1920×1080, timecode di partenza 01:00:00:00.
- *  V1  A001 [0–100) · dissolvenza 94–106 · A002 [100–200) · A001 al 200% [200–250) · vuoto · grafica [260–300)
- *  V2  logo.png [50–150) · A002 disattivata [175–225)
- *  V3  sequenza annidata "Inserto" [120–170)
- *  A1  audio A001 [0–100) · audio A002 [100–200)          (collegati al video)
- *  A2  musica [0–250)
+ * "Sample edit": 25 fps, 1920×1080, start timecode 01:00:00:00.
+ *  V1  A001 [0–100) · dissolve 94–106 · A002 [100–200) · A001 at 200% [200–250) · empty · graphic [260–300)
+ *  V2  logo.png [50–150) · A002 disabled [175–225)
+ *  V3  nested sequence "Insert" [120–170)
+ *  A1  audio A001 [0–100) · audio A002 [100–200)          (linked to the video)
+ *  A2  music [0–250)
  */
-export function referenceProjectSpec(mediaRoot = '/Volumes/Media/Progetto Demo'): ProjectSpec {
+export function referenceProjectSpec(mediaRoot = '/Volumes/Media/Demo Project'): ProjectSpec {
   return {
     media: [
       { key: 'a001', path: `${mediaRoot}/A001_C001.mov`, video: { rate: R25, width: 1920, height: 1080, durationFrames: 300 }, audio: { sampleRate: 48000, channels: 2, durationSeconds: 12 } },
       { key: 'a002', path: `${mediaRoot}/A002_C002.mov`, video: { rate: R25, width: 1920, height: 1080, durationFrames: 250 }, audio: { sampleRate: 48000, channels: 2, durationSeconds: 10 } },
-      { key: 'music', path: `${mediaRoot}/Musica di sottofondo.wav`, audio: { sampleRate: 48000, channels: 2, durationSeconds: 20 } },
+      { key: 'music', path: `${mediaRoot}/Background music.wav`, audio: { sampleRate: 48000, channels: 2, durationSeconds: 20 } },
       { key: 'logo', path: `${mediaRoot}/logo.png`, video: { rate: R25, width: 1920, height: 1080, still: true } },
       { key: 'gfx', title: 'Graphic', video: { rate: R25, width: 1920, height: 1080 } },
     ],
     sequences: [
       {
         key: 'insert',
-        name: 'Inserto',
-        bin: 'Sequenze',
+        name: 'Insert',
+        bin: 'Sequences',
         rate: R25,
         width: 1920,
         height: 1080,
@@ -308,8 +308,8 @@ export function referenceProjectSpec(mediaRoot = '/Volumes/Media/Progetto Demo')
       },
       {
         key: 'main',
-        name: 'Montaggio di prova',
-        bin: 'Sequenze',
+        name: 'Sample edit',
+        bin: 'Sequences',
         rate: R25,
         width: 1920,
         height: 1080,
@@ -321,7 +321,7 @@ export function referenceProjectSpec(mediaRoot = '/Volumes/Media/Progetto Demo')
               { media: 'a001', start: 0, end: 100, in: 25, omitStart: true },
               { media: 'a002', start: 100, end: 200, in: 50 },
               { media: 'a001', start: 200, end: 250, in: 125, speed: 2 },
-              { media: 'gfx', start: 260, end: 300, name: 'Titolo di coda' },
+              { media: 'gfx', start: 260, end: 300, name: 'End title' },
             ],
             transitions: [{ start: 94, end: 106 }],
           },
@@ -331,7 +331,7 @@ export function referenceProjectSpec(mediaRoot = '/Volumes/Media/Progetto Demo')
               { media: 'a002', start: 175, end: 225, in: 0, disabled: true },
             ],
           },
-          { clips: [{ nested: 'insert', start: 120, end: 170, in: 0, name: 'Inserto' }] },
+          { clips: [{ nested: 'insert', start: 120, end: 170, in: 0, name: 'Insert' }] },
         ],
         audio: [
           {
@@ -340,12 +340,12 @@ export function referenceProjectSpec(mediaRoot = '/Volumes/Media/Progetto Demo')
               { media: 'a002', start: 100, end: 200, in: 50 },
             ],
           },
-          { clips: [{ media: 'music', start: 0, end: 250, in: 0, name: 'Musica di sottofondo.wav' }] },
+          { clips: [{ media: 'music', start: 0, end: 250, in: 0, name: 'Background music.wav' }] },
         ],
         markers: [
-          { name: 'Inizio', start: 25, comment: 'Primo marker' },
-          { name: 'Fine', start: 150, duration: 25, comment: 'Marker con durata' },
-          { name: 'Capitolo 1', start: 200, type: 'Chapter' },
+          { name: 'Start', start: 25, comment: 'First marker' },
+          { name: 'End', start: 150, duration: 25, comment: 'Marker with duration' },
+          { name: 'Chapter 1', start: 200, type: 'Chapter' },
         ],
       },
     ],

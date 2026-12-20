@@ -1,76 +1,86 @@
 # Timeline Bridge
 
-Web app che converte i progetti **Adobe Premiere Pro (`.prproj`)** in **XMEML v4 (FCP7 XML)** e **FCPXML 1.9**, interamente nel browser: il file non viene mai caricato su un server.
+A web app that converts **Adobe Premiere Pro projects (`.prproj`)** to **XMEML v4 (FCP7 XML)** and **FCPXML 1.9**, entirely in the browser: the file is never uploaded to a server.
 
-## Avvio
+## Getting started
 
-Richiede Node.js 22.18 o successivo.
+Requires Node.js 22.18 or later.
 
 ```bash
 npm install
-npm start          # build di produzione + server su http://localhost:4173
-npm run dev        # sviluppo con ricarica automatica (http://localhost:5173)
-npm test           # suite di test (Vitest)
-npm run typecheck  # controllo dei tipi TypeScript
+npm start          # production build + server at http://localhost:4173
+npm run dev        # development with live reload (http://localhost:5173)
+npm test           # test suite (Vitest)
+npm run typecheck  # TypeScript type check
+npm run sample     # regenerates the sample project in public/sample
 ```
 
-La cartella `dist/` prodotta da `npm run build` è un sito statico: si può pubblicare su qualsiasi hosting statico o servire da una rete interna.
+The `dist/` folder created by `npm run build` is a static site: you can publish it on any static host or serve it from an internal network.
 
-## Funzioni
+## Features
 
-- Caricamento con selezione file o trascinamento (anche sull'intera finestra), più un progetto di esempio.
-- Riconoscimento del contenuto, non dell'estensione: progetti compressi gzip o XML non compressi; messaggi specifici per file vuoti, danneggiati, ZIP, After Effects, binari, FCPXML/XMEML già pronti, XML di altro tipo.
-- Analisi: versione di Premiere, sequenze (con contenitori), frequenza, drop-frame, risoluzione, ordine dei campi, timecode di partenza, tracce, clip, media, marker; anteprima grafica della timeline.
-- Conversione immediata in XMEML o FCPXML, per una o più sequenze (le annidate sono incluse automaticamente), con rimappatura dei percorsi dei media.
-- Anteprima XML con evidenziazione della sintassi, numeri di riga e ricerca; disegna solo le righe visibili, quindi resta fluida anche con file molto grandi.
-- Validazione integrata per entrambi i formati, più validazione con uno schema fornito dall'utente: XSD e RelaxNG tramite libxml2 compilato in WebAssembly, DTD tramite il validatore interno.
-- Report di conversione con tutto ciò che è stato adattato o omesso.
-- Copia negli appunti e download (`.xml`, oppure `.fcpxml` con l'alternativa `.xml`).
-- Interfaccia responsive con tema chiaro e scuro, scorciatoie ⌘/Ctrl+O, S, F, Maiusc+C.
+- Upload with the file picker or by drag and drop (anywhere in the window), plus a sample project.
+- Detection based on the content, not the extension: gzip-compressed projects or uncompressed XML, with specific messages for empty or damaged files, ZIP, After Effects, binary files, existing FCPXML/XMEML and other XML.
+- Analysis: Premiere version, sequences (with their bins), frame rate, drop-frame, resolution, field order, start timecode, tracks, clips, media and markers, with a graphical preview of the timeline.
+- Immediate conversion to XMEML or FCPXML for one or more sequences (nested ones are included automatically), with optional remapping of media paths.
+- XML preview with syntax highlighting, line numbers and search. Only the visible lines are drawn, so it stays responsive with large files.
+- Built-in validation for both formats, plus validation against your own schema: XSD and RelaxNG through libxml2 compiled to WebAssembly, DTD through the internal validator.
+- Conversion report listing the adjustments and the skipped elements the app detects (see [What is not converted](#what-is-not-converted)).
+- Copy to clipboard and download (`.xml`, or `.fcpxml` with an `.xml` alternative).
+- Responsive interface with light and dark themes, and ⌘/Ctrl+O, S, F and Shift+C shortcuts.
 
-## Architettura
+## Architecture
 
 ```
 src/
-  core/                    nucleo indipendente dall'interfaccia (testato in Node)
-    detect.ts              riconoscimento formato e decompressione gzip
-    prproj/                lettura del grafo a oggetti del .prproj → modello neutro
-    model.ts               modello di progetto (tempi in tick Premiere, BigInt)
-    time.ts                tick, fotogrammi, timecode drop-frame, tempi razionali FCPXML
-    exporters/             un modulo per formato di uscita (xmeml.ts, fcpxml.ts)
-    validation/            motore a modelli di contenuto, schemi XMEML/FCPXML, DTD, xmllint-wasm
-    xml/                   serializzatore e parser XML
-  ui/                      interfaccia (TypeScript senza framework)
-tests/                     test unitari e di integrazione
-scripts/generate-sample.ts rigenera public/esempio/progetto-di-esempio.prproj
-fixtures/real/             kit per la verifica manuale con Premiere (vedi sotto)
+  core/                    interface-independent core (tested in Node)
+    detect.ts              format detection and gzip decompression
+    prproj/                reads the .prproj object graph → neutral model
+    model.ts               project model (times in Premiere ticks, BigInt)
+    time.ts                ticks, frames, drop-frame timecode, FCPXML rational times
+    exporters/             one module per output format (xmeml.ts, fcpxml.ts)
+    validation/            content-model engine, XMEML/FCPXML schemas, DTD, xmllint-wasm
+    xml/                   XML serializer and parser
+  ui/                      interface (TypeScript, no framework)
+tests/                     unit and integration tests
+scripts/generate-sample.ts regenerates public/sample/sample-project.prproj
+fixtures/real/             kit for a manual check with Premiere (see below)
 ```
 
-Per aggiungere un formato di uscita basta implementare l'interfaccia `Exporter` (`src/core/exporters/types.ts`) e registrarla in `src/core/exporters/index.ts`; l'interfaccia la mostra automaticamente.
+To add an output format, implement the `Exporter` interface (`src/core/exporters/types.ts`) and register it in `src/core/exporters/index.ts`; the interface then shows it automatically.
 
-### Precisione
+### Precision
 
-Premiere misura il tempo in tick (254.016.000.000 al secondo); i valori superano 2^53 e vengono trattati come BigInt. Le conversioni in fotogrammi sono esatte; quando un tempo non cade su un fotogramma viene arrotondato e segnalato nel report.
+Premiere measures time in ticks (254,016,000,000 per second); the values exceed 2^53 and are handled as BigInt. Frame conversions are exact; when a time does not fall on a frame it is rounded and reported.
 
-## Regole di conversione e fonti
+## Conversion rules and sources
 
-- **Formato `.prproj`**: non esiste una specifica pubblica. La struttura è stata ricavata dai progetti modello distribuiti con Premiere Pro 2026 e 2027 (Standard, Broadcast, Social Media, anche localizzati), sui quali girano i test quando sono installati.
-- **FCPXML 1.9**: DTD di Apple (`FCPXMLv1_9.dtd`) e documentazione di Final Cut Pro; il validatore integrato ne riproduce i modelli di contenuto e gli attributi.
-- **XMEML v4**: documentazione "Final Cut Pro XML Interchange Format" di Apple; non esistendo una DTD ufficiale, il validatore controlla struttura, tipi e coerenza (riferimenti `file`/`link`, sovrapposizioni, durate).
+- **`.prproj` format**: there is no public specification. The structure was derived from the template projects shipped with Premiere Pro 2026 and 2027 (Standard, Broadcast, Social Media, including localized ones). The tests run on them when they are installed, and skip them otherwise.
+- **FCPXML 1.9**: Apple's DTD (`FCPXMLv1_9.dtd`) and the Final Cut Pro documentation; the built-in validator reproduces its content models and attributes.
+- **XMEML v4**: Apple's "Final Cut Pro XML Interchange Format" documentation; the validator checks structure, types and consistency (`file`/`link` references, overlaps, durations).
 
-### Cosa non viene convertito
+### What is not converted
 
-Effetti e correzione colore, keyframe, mix audio, livelli di regolazione, sottotitoli e marker delle clip. Le grafiche Essential Graphics diventano titoli segnaposto con lo stesso nome. Tutto compare nel report di conversione.
+| Element | What happens | Listed in the report |
+| --- | --- | --- |
+| Effects, color correction, keyframes | Dropped | No |
+| Audio mix (volume, pan), audio effects | Dropped | No |
+| Clip markers | Dropped | No |
+| Adjustment layers, captions | Skipped | Yes |
+| Essential Graphics | Become placeholder titles with the same name | Yes |
 
-## Limiti noti
+## Testing status
 
-- I progetti modello di Adobe contengono solo grafiche, senza file multimediali. La lettura di clip su file, audio collegato, transizioni, velocità e sequenze annidate è verificata su progetti sintetici che replicano la struttura reale (`tests/helpers/prprojBuilder.ts`): conviene una prova con un proprio progetto prima dell'uso in produzione.
-- I file generati sono validati strutturalmente, ma non sono stati importati in Final Cut Pro o DaVinci Resolve durante lo sviluppo.
+- **Real use**: a real Premiere Pro project has been converted and the result imported into ArtCraft.
+- **Automated tests**: Adobe's template projects contain only graphics, so clips from files, linked audio, transitions, speed changes and nested sequences are tested on synthetic projects that replicate the real structure (`tests/helpers/prprojBuilder.ts`).
+- **Not tested yet**: importing the generated files into Final Cut Pro or DaVinci Resolve.
 
-### Verifica manuale con Premiere
+### Manual check with Premiere
 
-`fixtures/real/` contiene media di prova (generati con ffmpeg) e `source-for-premiere.xml`: importandolo in Premiere e salvando il progetto si ottiene un `.prproj` reale con clip, audio collegato, dissolvenza, velocità e marker, da convertire con l'app e da importare in Final Cut Pro o Resolve. I percorsi nel file XML sono generici: all'importazione Premiere chiederà di ricollegare i media, indica `fixtures/real/media`. Il `.prproj` che salvi conterrà i percorsi reali del tuo computer: `.gitignore` lo esclude dal repository.
+`fixtures/real/` contains test media (generated with ffmpeg) and `source-for-premiere.xml`. Import it into Premiere and save the project to get a real `.prproj` with clips, linked audio, a dissolve, a speed change and markers, then convert it with the app.
+
+The paths in the XML file are generic: when you import it, Premiere will ask you to relink the media; choose `fixtures/real/media`. The `.prproj` you save will contain the real paths of your computer, so `.gitignore` keeps it out of the repository.
 
 ---
 
-Strumento indipendente, non affiliato ad Adobe o Apple. Premiere Pro e Final Cut Pro sono marchi dei rispettivi proprietari.
+Independent tool, not affiliated with Adobe or Apple. Premiere Pro and Final Cut Pro are trademarks of their respective owners.

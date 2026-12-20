@@ -2,7 +2,7 @@ import { ConversionError } from '../errors';
 import type { ClipModel, Issue, ProjectModel, SequenceModel } from '../model';
 import { type FrameRate, ticksToFrames } from '../time';
 
-/** Converte tick in fotogrammi e conta gli arrotondamenti (valori non allineati al fotogramma). */
+/** Converts ticks to frames and counts the roundings (values not aligned to a frame). */
 export class FrameMapper {
   inexact = 0;
   constructor(readonly rate: FrameRate) {}
@@ -14,11 +14,11 @@ export class FrameMapper {
   }
 }
 
-/** Posizione di una clip in fotogrammi, con in/out coerenti con la durata. */
+/** Clip position in frames, with in/out consistent with the duration. */
 export interface ClipFrames {
   start: number;
   end: number;
-  /** Punto di attacco nel media (fotogrammi alla frequenza della sequenza, tempo sorgente). */
+  /** In point in the media (frames at the sequence rate, source time). */
   srcIn: number;
   srcOut: number;
 }
@@ -31,7 +31,7 @@ export function clipFrames(clip: ClipModel, fm: FrameMapper): ClipFrames {
   return { start, end, srcIn, srcOut: srcIn + srcLen };
 }
 
-/** Restituisce le sequenze richieste più quelle annidate, con le annidate prima dei contenitori. */
+/** Returns the requested sequences plus the nested ones, nested before their containers. */
 export function sequencesWithDependencies(project: ProjectModel, ids: string[]): SequenceModel[] {
   const byId = new Map(project.sequences.map((s) => [s.id, s]));
   const ordered: SequenceModel[] = [];
@@ -39,7 +39,7 @@ export function sequencesWithDependencies(project: ProjectModel, ids: string[]):
   const visit = (id: string) => {
     const seq = byId.get(id);
     if (!seq || state.get(id) === 'done') return;
-    if (state.get(id) === 'visiting') return; // ciclo: impossibile in Premiere, ma non si rischia la ricorsione infinita
+    if (state.get(id) === 'visiting') return; // cycle: impossible in Premiere, but never risk infinite recursion
     state.set(id, 'visiting');
     for (const t of [...seq.videoTracks, ...seq.audioTracks]) {
       for (const c of t.clips) if (c.nestedSequenceId) visit(c.nestedSequenceId);
@@ -48,7 +48,7 @@ export function sequencesWithDependencies(project: ProjectModel, ids: string[]):
     ordered.push(seq);
   };
   for (const id of ids) {
-    if (!byId.has(id)) throw new ConversionError('SEQUENCE_NOT_FOUND', 'La sequenza selezionata non esiste nel progetto.');
+    if (!byId.has(id)) throw new ConversionError('SEQUENCE_NOT_FOUND', 'The selected sequence does not exist in the project.');
     visit(id);
   }
   return ordered;
@@ -58,7 +58,7 @@ export function stripExtension(name: string): string {
   return name.replace(/\.[^./\\]+$/, '');
 }
 
-/** Nome di file sicuro per il download. */
+/** File name that is safe to download. */
 export function safeFileName(name: string): string {
   const cleaned = name
     .normalize('NFC')
@@ -72,7 +72,7 @@ export function issue(level: Issue['level'], code: string, message: string, cont
   return { level, code, message, context };
 }
 
-/** Durata del media in fotogrammi (se nota). */
+/** Media duration in frames (if known). */
 export function mediaDurationFrames(clip: ClipModel, fm: FrameMapper): number | undefined {
   const d = clip.media?.durationTicks;
   return d !== undefined ? Math.max(1, fm.f(d)) : undefined;
