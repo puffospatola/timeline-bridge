@@ -66,8 +66,9 @@ export function renderTimeline(seq: SequenceModel): HTMLElement {
 
   const step = rulerStep(total, fpsValue);
   const ticks: HTMLElement[] = [];
-  for (let f = 0; f <= total; f += step) {
-    ticks.push(h('span', { class: 'tl-tick', style: `left:${((f / total) * 100).toFixed(3)}%` }, framesToTimecode(startFrames + f, rate, seq.dropFrame)));
+  // No label right at the end: it would collide with the previous one.
+  for (let f = 0; f < total - step / 2; f += step) {
+    ticks.push(h('span', { class: `tl-tick ${f / total > 0.88 ? 'is-end' : ''}`, style: `left:${((f / total) * 100).toFixed(3)}%` }, framesToTimecode(startFrames + f, rate, seq.dropFrame)));
   }
   const markers = seq.markers.map((m) =>
     h('span', {

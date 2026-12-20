@@ -8,35 +8,66 @@
       content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ws: wss:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'"
     />
     <meta name="referrer" content="no-referrer" />
-    <meta name="color-scheme" content="dark light" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="description" content="Converts Adobe Premiere Pro projects (.prproj) to XMEML (FCP7 XML) and FCPXML 1.9 directly in the browser, without uploading files to a server." />
     <title>Timeline Bridge — Premiere Pro to XMEML and FCPXML</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
   </head>
   <body data-view="landing">
-    <div class="app">
-      <header class="topbar">
-        <a class="brand" href="./" aria-label="Timeline Bridge, home page">
-          <svg class="brand-mark" width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
-            <rect x="3" y="7" width="15" height="5" rx="1.5" class="bm-a" />
-            <rect x="14" y="14" width="15" height="5" rx="1.5" class="bm-b" />
-            <rect x="6" y="21" width="11" height="5" rx="1.5" class="bm-c" />
-            <rect x="21" y="3" width="2" height="26" rx="1" class="bm-ph" />
-          </svg>
-          <span class="brand-name">Timeline<span>Bridge</span></span>
-        </a>
-        <p class="topbar-formats"><code>.prproj</code> <span aria-hidden="true">→</span> XMEML · FCPXML</p>
-        <p class="privacy" title="The file is read and processed by this page, on your computer. No data is sent over the network.">
-          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5 4 5v4.5c0 3.8 2.6 6.6 6 8 3.4-1.4 6-4.2 6-8V5z" /><path d="m7.5 10 2 2 3.5-3.5" /></svg>
-          Local processing
-        </p>
-      </header>
-      <main id="main" tabindex="-1"></main>
-      <footer class="footer">
-        <p>Timeline Bridge 1.0 · Output: XMEML v4 and FCPXML 1.9 · Your file is never uploaded to a server.</p>
-        <p>Independent tool, not affiliated with Adobe or Apple. Premiere Pro and Final Cut Pro are trademarks of their respective owners.</p>
-      </footer>
-    </div>
+    <div id="wallpaper" class="wallpaper" aria-hidden="true"></div>
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Timeline Bridge, home page">
+        <svg width="34" height="24" viewBox="0 0 34 24" fill="none" stroke="currentColor" stroke-width="5" aria-hidden="true">
+          <path d="M0 20.5h3.5a5 5 0 0 0 5-5V12a8.5 8.5 0 0 1 17 0v3.5a5 5 0 0 0 5 5H34" />
+        </svg>
+        <span>Timeline Bridge</span>
+      </a>
+      <nav class="topnav" aria-label="About the app">
+        <button type="button" data-about="about-how">How it works</button>
+        <button type="button" data-about="about-scope">What gets converted</button>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1"></main>
+
+    <dialog id="about" class="about" aria-labelledby="about-how">
+      <button type="button" class="round about-close" data-close aria-label="Close">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
+      </button>
+      <div class="about-body">
+        <section>
+          <h2 id="about-how" tabindex="-1">How it works</h2>
+          <p>Add a project saved by Premiere Pro (<code>.prproj</code>, or its uncompressed XML). The page reads and converts it on your computer. Your file is never uploaded to a server.</p>
+          <h3>It reads the project</h3>
+          <p>The app decompresses the project and rebuilds its sequences, tracks, media and timecode with tick precision (1/254,016,000,000 s).</p>
+          <h3>It writes the XML</h3>
+          <p>XMEML v4 for Resolve, Premiere and FCP7. FCPXML 1.9 for Final Cut Pro, with storylines, connected clips and compound clips.</p>
+          <h3>It checks the result</h3>
+          <p>Every file goes through structural and consistency checks for its format. You can add your own XSD, DTD or RelaxNG schema.</p>
+        </section>
+        <section>
+          <h2 id="about-scope" tabindex="-1">What gets converted</h2>
+          <ul>
+            <li>Sequences, including nested ones, with frame rate, resolution, field order and start timecode (drop-frame included)</li>
+            <li>Video and audio clips with in/out points, speed and disabled state</li>
+            <li>Links between video and audio, source channels</li>
+            <li>Cross dissolves and audio crossfades</li>
+            <li>Sequence markers, with duration and comments; chapter markers</li>
+            <li>Media paths, with optional remapping</li>
+          </ul>
+          <h3>What doesn’t</h3>
+          <ul>
+            <li>Effects, color correction and keyframes (not listed in the report)</li>
+            <li>Audio mix, audio effects and clip markers (not listed in the report)</li>
+            <li>Adjustment layers and captions (listed in the report)</li>
+            <li>Essential Graphics: they become placeholder titles with the same name</li>
+          </ul>
+        </section>
+        <footer>
+          <p>Timeline Bridge 1.0. Independent tool, not affiliated with Adobe or Apple. Premiere Pro and Final Cut Pro are trademarks of their respective owners.</p>
+        </footer>
+      </div>
+    </dialog>
+
     <div id="live" class="sr-only" aria-live="polite"></div>
     <noscript><p class="noscript">Timeline Bridge requires JavaScript: the conversion happens entirely in the browser.</p></noscript>
     <script type="module" src="/src/main.ts"></script>

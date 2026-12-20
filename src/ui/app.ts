@@ -26,6 +26,7 @@ import { frameRateLabel, framesToTimecode, ticksToFrames } from '../core/time';
 import { $, formatBytes, formatMs, h, mount, nextFrame, plural } from './dom';
 import { icons } from './icons';
 import { renderTimeline } from './timeline';
+import { wallpaper } from './wallpaper';
 import { XmlViewer } from './xmlViewer';
 
 // ───────────────────────────── State ─────────────────────────────
@@ -48,6 +49,14 @@ interface AppState {
 }
 
 const FORMAT_KEY = 'timeline-bridge.format';
+
+/** Tabs of the results sheet. */
+type View = 'timeline' | 'xml' | 'checks';
+const VIEWS: { id: View; label: string }[] = [
+  { id: 'timeline', label: 'Timeline' },
+  { id: 'xml', label: 'XML' },
+  { id: 'checks', label: 'Checks' },
+];
 
 const ERROR_TITLES: Record<string, string> = {
   EMPTY_FILE: 'The file is empty',
@@ -78,6 +87,7 @@ export class App {
   private searchMatches: number[] = [];
   private searchIndex = -1;
   private loadToken = 0;
+  private view: View = 'timeline';
 
   constructor(root: HTMLElement) {
     const saved = localStorage.getItem(FORMAT_KEY);
@@ -97,6 +107,8 @@ export class App {
       if (file) void this.loadSchema(file);
     });
     document.body.append(this.fileInput, this.schemaInput);
+    $('#wallpaper', root).innerHTML = wallpaper();
+    this.installAbout();
     this.installGlobalDrop();
     this.installShortcuts();
     this.renderLanding();
@@ -220,143 +232,50 @@ export class App {
   private renderLanding(error?: unknown, fileName?: string): void {
     this.viewer = undefined;
     document.body.dataset.view = 'landing';
-    const drop = this.dropzone();
     mount(
       this.main,
       h(
         'section',
-        { class: 'landing' },
-        h(
-          'div',
-          { class: 'hero' },
-          h('p', { class: 'eyebrow' }, 'Timeline interchange · in the browser'),
-          h('h1', {}, 'Your Premiere Pro edit, ', h('em', {}, 'ready'), ' for Final Cut and Resolve.'),
-          h(
-            'p',
-            { class: 'lede' },
-            'Drop a ',
-            h('code', {}, '.prproj'),
-            ' project: sequences, clips, audio links, dissolves and markers are converted to XMEML or FCPXML 1.9 and validated. The file never leaves your computer.',
-          ),
-        ),
+        { class: 'panel panel-start' },
+        h('h1', {}, 'Convert your Premiere project'),
         error ? this.errorCard(error, fileName) : null,
-        drop,
+        this.dropzone(),
+        h('section', { class: 'card', id: 'card-format' }),
         h(
           'div',
-          { class: 'facts' },
-          this.fact('01', 'Analysis', 'Decompresses the project and rebuilds its sequences, tracks, media and timecode with tick precision (1/254,016,000,000 s).'),
-          this.fact('02', 'Conversion', 'XMEML v4 for Resolve, Premiere and FCP7; FCPXML 1.9 for Final Cut Pro, with storylines, connected clips and compound clips.'),
-          this.fact('03', 'Validation', 'Structural checks for both formats, plus consistency checks; you can add your own XSD, DTD or RelaxNG schema.'),
-        ),
-        h(
-          'details',
-          { class: 'scope' },
-          h('summary', {}, 'What is converted and what is not'),
-          h(
-            'div',
-            { class: 'scope-grid' },
-            h(
-              'div',
-              {},
-              h('h3', {}, 'Converted'),
-              h(
-                'ul',
-                {},
-                h('li', {}, 'Sequences, including nested ones, with frame rate, resolution, field order and start timecode (drop-frame included)'),
-                h('li', {}, 'Video and audio clips with in/out points, speed and disabled state'),
-                h('li', {}, 'Links between video and audio, source channels'),
-                h('li', {}, 'Cross dissolves and audio crossfades'),
-                h('li', {}, 'Sequence markers, with duration and comments; chapter markers'),
-                h('li', {}, 'Media paths, with optional remapping'),
-              ),
-            ),
-            h(
-              'div',
-              {},
-              h('h3', {}, 'Not converted'),
-              h(
-                'ul',
-                {},
-                h('li', {}, 'Effects, color correction and keyframes (not listed in the report)'),
-                h('li', {}, 'Essential Graphics: they become placeholder titles with the same name'),
-                h('li', {}, 'Adjustment layers and captions (listed in the report)'),
-                h('li', {}, 'Audio mix, audio effects and clip markers (not listed in the report)'),
-              ),
-            ),
-          ),
+          { class: 'panel-foot' },
+          h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => void this.loadSample() }, 'Try a sample project'),
+          h('p', { class: 'private' }, h('span', { html: icons.shield }), 'Your file stays on this computer'),
         ),
       ),
     );
-  }
-
-  private fact(n: string, title: string, text: string): HTMLElement {
-    return h('div', { class: 'fact' }, h('span', { class: 'fact-n' }, n), h('h2', {}, title), h('p', {}, text));
+    this.renderFormatCard();
   }
 
   private dropzone(): HTMLElement {
-    const zone = h(
-      'div',
+    return h(
+      'button',
       {
-        class: 'dropzone',
-        role: 'button',
-        tabindex: 0,
-        'aria-label': 'Upload a Premiere Pro project: drop the file here or press Enter to choose it',
-        onclick: (e: Event) => {
-          if ((e.target as HTMLElement).closest('[data-sample]')) return;
-          this.openPicker();
-        },
-        onkeydown: (e: Event) => {
-          const k = (e as KeyboardEvent).key;
-          if (k === 'Enter' || k === ' ') {
-            e.preventDefault();
-            this.openPicker();
-          }
-        },
+        class: 'add',
+        type: 'button',
+        'aria-label': 'Add a Premiere Pro project: drop the file anywhere on the page or press Enter to choose it',
+        onclick: () => this.openPicker(),
       },
-      h(
-        'div',
-        { class: 'dz-tracks', 'aria-hidden': 'true' },
-        ['V2', 'V1', 'A1', 'A2'].map((t) => h('div', { class: 'dz-track' }, h('span', {}, t))),
-        h('div', { class: 'dz-playhead' }),
-      ),
-      h(
-        'div',
-        { class: 'dz-content' },
-        h('div', { class: 'dz-icon', html: icons.upload }),
-        h('p', { class: 'dz-title' }, 'Drop your ', h('code', {}, '.prproj'), ' file here'),
-        h('p', { class: 'dz-sub' }, 'or ', h('span', { class: 'link' }, 'choose a file'), ' · uncompressed project XML works too'),
-        h(
-          'button',
-          {
-            class: 'btn btn-ghost btn-sm',
-            type: 'button',
-            'data-sample': true,
-            onclick: (e: Event) => {
-              e.stopPropagation();
-              void this.loadSample();
-            },
-          },
-          h('span', { html: icons.sample }),
-          'Try a sample project',
-        ),
-      ),
+      h('span', { class: 'add-plus', html: icons.plus }),
+      h('span', { class: 'add-text' }, h('span', { class: 'add-title' }, 'Add a .prproj file'), h('span', { class: 'add-sub' }, 'or drop it anywhere')),
     );
-    return zone;
   }
 
   private renderLoading(fileName: string): void {
-    document.body.dataset.view = 'landing';
+    document.body.dataset.view = 'loading';
     mount(
       this.main,
       h(
         'section',
-        { class: 'landing' },
-        h(
-          'div',
-          { class: 'dropzone is-busy', 'aria-busy': 'true' },
-          h('div', { class: 'dz-tracks', 'aria-hidden': 'true' }, ['V2', 'V1', 'A1', 'A2'].map((t) => h('div', { class: 'dz-track' }, h('span', {}, t))), h('div', { class: 'dz-playhead' })),
-          h('div', { class: 'dz-content' }, h('div', { class: 'spinner' }), h('p', { class: 'dz-title' }, 'Analyzing ', h('strong', {}, fileName), '…'), h('p', { class: 'dz-sub' }, 'Decompressing and reading the sequences locally')),
-        ),
+        { class: 'panel panel-start panel-loading', 'aria-busy': 'true' },
+        h('div', { class: 'ring', html: '<svg viewBox="0 0 120 120" fill="none" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle class="ring-arc" cx="60" cy="60" r="52"/></svg>' }),
+        h('h1', {}, 'Reading your project'),
+        h('p', { class: 'loading-file' }, fileName),
       ),
     );
     this.announce(`Analyzing ${fileName}.`);
@@ -369,11 +288,12 @@ export class App {
     return h(
       'div',
       { class: 'error-card', role: 'alert' },
-      h('div', { class: 'error-icon', html: icons.alert }),
+      h('span', { class: 'error-icon', html: icons.alert }),
       h(
         'div',
         {},
-        h('h2', {}, title, fileName ? h('span', { class: 'error-file' }, ` · ${fileName}`) : null),
+        h('h2', {}, title),
+        fileName ? h('p', { class: 'error-file' }, fileName) : null,
         h('p', {}, message),
         isConv && error.hint ? h('p', { class: 'error-hint' }, error.hint) : null,
         isConv ? h('code', { class: 'error-code' }, error.code) : null,
@@ -387,56 +307,57 @@ export class App {
     const { loaded, fileName, fileSize } = this.state;
     if (!loaded) return;
     document.body.dataset.view = 'workspace';
-    const p = loaded.project;
+    const version = loaded.project.modifiedWith ?? loaded.project.createdWith;
     this.viewer = new XmlViewer();
-    const timings = loaded.timings;
 
     mount(
       this.main,
       h(
-        'section',
+        'div',
         { class: 'workspace' },
         h(
-          'header',
-          { class: 'project-bar' },
-          h('div', { class: 'pb-file', html: icons.file }),
+          'section',
+          { class: 'panel panel-project', 'aria-label': 'Project and conversion options' },
+          h(
+            'header',
+            { class: 'project' },
+            h('h1', { title: fileName }, fileName ?? ''),
+            h('p', { class: 'project-meta' }, `${formatBytes(fileSize ?? 0)}${version ? `, Premiere ${version.replace(/ \(.*$/, '')}` : ''}`),
+            h('button', { class: 'round project-change', type: 'button', onclick: () => this.openPicker(), title: 'Open another project (⌘O / Ctrl+O)', 'aria-label': 'Open another project', html: icons.swap }),
+          ),
           h(
             'div',
-            { class: 'pb-main' },
-            h('h1', { title: fileName }, fileName ?? ''),
-            h(
-              'p',
-              { class: 'pb-meta' },
-              h('span', {}, `${formatBytes(fileSize ?? 0)}${loaded.compressed ? ` · gzip → ${formatBytes(loaded.xmlBytes)} XML` : ' · uncompressed XML'}`),
-              p.createdWith ? h('span', {}, `Created with Premiere ${p.createdWith}`) : null,
-              p.modifiedWith ? h('span', {}, `saved with ${p.modifiedWith}`) : null,
-              h('span', { title: `Decompression ${formatMs(timings.decode)} · XML parsing ${formatMs(timings.parse)} · analysis ${formatMs(timings.analyze)}` }, `Analyzed in ${formatMs(timings.decode + timings.parse + timings.analyze)}`),
-            ),
+            { class: 'panel-scroll' },
+            h('section', { class: 'card', id: 'card-sequences' }),
+            h('section', { class: 'card', id: 'card-format' }),
+            h('section', { class: 'card card-fold', id: 'card-options' }),
+            h('section', { class: 'card card-fold', id: 'card-media' }),
           ),
-          h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => this.openPicker(), title: 'Open another project (⌘O / Ctrl+O)' }, h('span', { html: icons.reset }), 'Another file'),
+          h('div', { class: 'panel-foot', id: 'actions' }),
         ),
         h(
-          'div',
-          { class: 'ws-grid' },
+          'section',
+          { class: 'sheet', 'aria-label': 'Conversion result' },
           h(
-            'aside',
-            { class: 'ws-side' },
-            h('section', { class: 'card', id: 'card-format' }),
-            h('section', { class: 'card', id: 'card-sequences' }),
-            h('section', { class: 'card', id: 'card-options' }),
-            h('section', { class: 'card', id: 'card-media' }),
+            'div',
+            { class: 'tabs', role: 'tablist', 'aria-label': 'Conversion result' },
+            VIEWS.map((v) =>
+              h('button', { type: 'button', role: 'tab', id: `tab-${v.id}`, class: 'tab', 'aria-controls': `view-${v.id}`, onclick: () => this.showView(v.id), onkeydown: (e: Event) => this.moveTab(e as KeyboardEvent) }, v.label),
+            ),
+          ),
+          h('div', { class: 'view', id: 'view-timeline', role: 'tabpanel', 'aria-labelledby': 'tab-timeline' }, h('section', { id: 'card-timeline' })),
+          h(
+            'div',
+            { class: 'view view-xml', id: 'view-xml', role: 'tabpanel', 'aria-labelledby': 'tab-xml' },
+            h('div', { class: 'xml-toolbar', id: 'xml-toolbar' }),
+            h('div', { class: 'xml-body', id: 'xml-body' }, this.viewer.element),
           ),
           h(
             'div',
-            { class: 'ws-main' },
-            h('section', { class: 'card card-timeline', id: 'card-timeline' }),
-            h(
-              'section',
-              { class: 'card card-xml', id: 'card-xml' },
-              h('div', { class: 'xml-toolbar', id: 'xml-toolbar' }),
-              h('div', { class: 'xml-body', id: 'xml-body' }, this.viewer.element),
-            ),
-            h('div', { class: 'ws-pair' }, h('section', { class: 'card', id: 'card-validation' }), h('section', { class: 'card', id: 'card-report' })),
+            { class: 'view view-checks', id: 'view-checks', role: 'tabpanel', 'aria-labelledby': 'tab-checks' },
+            h('section', { id: 'card-validation' }),
+            h('section', { id: 'card-report' }),
+            h('section', { id: 'card-file' }),
           ),
         ),
       ),
@@ -446,29 +367,71 @@ export class App {
     this.renderOptionsCard();
     this.renderMediaCard();
     this.renderTimelineCard();
+    this.renderFileCard();
+    this.showView(this.view);
+  }
+
+  private showView(view: View, focus = false): void {
+    this.view = view;
+    for (const v of VIEWS) {
+      const on = v.id === view;
+      const tab = document.getElementById(`tab-${v.id}`);
+      const panel = document.getElementById(`view-${v.id}`);
+      if (!tab || !panel) return;
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+      panel.hidden = !on;
+      if (on && focus) tab.focus();
+    }
+  }
+
+  private moveTab(e: KeyboardEvent): void {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const i = VIEWS.findIndex((v) => v.id === this.view);
+    this.showView(VIEWS[(i + step + VIEWS.length) % VIEWS.length].id, true);
+  }
+
+  /** Details of the uploaded file and of its analysis. */
+  private renderFileCard(): void {
+    const { loaded, fileSize } = this.state;
+    if (!loaded) return;
+    const { timings, project } = loaded;
+    const rows: [string, string | undefined][] = [
+      ['Size', `${formatBytes(fileSize ?? 0)}${loaded.compressed ? `, gzip → ${formatBytes(loaded.xmlBytes)} of XML` : ', uncompressed XML'}`],
+      ['Created with', project.createdWith && `Premiere ${project.createdWith}`],
+      ['Saved with', project.modifiedWith && `Premiere ${project.modifiedWith}`],
+      ['Analyzed in', `${formatMs(timings.decode + timings.parse + timings.analyze)} (decompression ${formatMs(timings.decode)}, XML parsing ${formatMs(timings.parse)}, analysis ${formatMs(timings.analyze)})`],
+    ];
+    mount(
+      $('#card-file'),
+      h('h2', { class: 'view-title' }, 'Project file'),
+      h('dl', { class: 'facts' }, rows.filter(([, v]) => v).map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
+    );
   }
 
   private renderFormatCard(): void {
     const card = $('#card-format');
     mount(
       card,
-      h('h2', { class: 'card-title' }, 'Output format'),
+      h('h2', { class: 'card-title' }, 'Convert it to'),
       h(
         'div',
-        { class: 'segmented', role: 'radiogroup', 'aria-label': 'Output format' },
+        { class: 'formats', role: 'radiogroup', 'aria-label': 'Output format' },
         exporters.map((ex) =>
           h(
             'button',
             {
               type: 'button',
               role: 'radio',
-              class: `seg ${ex.id === this.state.format ? 'is-on' : ''}`,
+              class: 'format',
               'aria-checked': ex.id === this.state.format ? 'true' : 'false',
               onclick: () => this.setFormat(ex.id),
             },
-            h('span', { class: 'seg-label' }, ex.label),
-            h('span', { class: 'seg-ext' }, `.${ex.extension}`),
-            h('span', { class: 'seg-desc' }, ex.description),
+            h('span', { class: 'format-label' }, ex.label),
+            h('span', { class: 'format-ext' }, `.${ex.extension}`),
+            h('span', { class: 'format-desc' }, ex.description),
           ),
         ),
       ),
@@ -480,6 +443,7 @@ export class App {
     this.state.format = format;
     localStorage.setItem(FORMAT_KEY, format);
     this.renderFormatCard();
+    document.querySelector<HTMLElement>('.format[aria-checked="true"]')?.focus({ preventScroll: true });
     void this.runConversion();
   }
 
@@ -563,6 +527,7 @@ export class App {
   private renderOptionsCard(): void {
     const card = $('#card-options');
     const rules = this.state.rules;
+    const open = card.querySelector('details')?.open ?? rules.length > 0;
     const rows = rules.map((rule, i) => {
       const from = h('input', { type: 'text', value: rule.from, placeholder: '/Volumes/Media', 'aria-label': `Original path ${i + 1}`, spellcheck: 'false' });
       const to = h('input', { type: 'text', value: rule.to, placeholder: 'D:\\Media', 'aria-label': `New path ${i + 1}`, spellcheck: 'false' });
@@ -578,14 +543,14 @@ export class App {
         'div',
         { class: 'remap-row' },
         from,
-        h('span', { class: 'remap-arrow', 'aria-hidden': 'true' }, '→'),
+        h('span', { class: 'remap-arrow', 'aria-hidden': 'true', html: icons.arrowDown }),
         to,
         h(
           'button',
           {
             class: 'btn-icon',
             type: 'button',
-            'aria-label': 'Remove rule',
+            'aria-label': `Remove rule ${i + 1}`,
             html: icons.trash,
             onclick: () => {
               rules.splice(i, 1);
@@ -598,24 +563,27 @@ export class App {
     });
     mount(
       card,
-      h('h2', { class: 'card-title' }, 'Remap media paths'),
-      h('p', { class: 'card-note' }, 'Replaces the start of each path, useful when the media is on another drive or operating system.'),
-      rows,
       h(
-        'button',
-        {
-          class: 'btn btn-ghost btn-sm',
-          type: 'button',
-          onclick: () => {
-            const firstPath = this.state.loaded?.project.media.find((m) => m.path)?.path ?? '';
-            const guess = firstPath.includes('/') || firstPath.includes('\\') ? firstPath.replace(/[\\/][^\\/]*$/, '') : '';
-            rules.push({ from: rules.length ? '' : guess, to: '' });
-            this.renderOptionsCard();
-            (card.querySelectorAll<HTMLInputElement>('.remap-row input')[rules.length * 2 - 1] ?? null)?.focus();
+        'details',
+        { open },
+        h('summary', {}, 'Remap media paths', rules.length ? h('span', { class: 'count' }, plural(rules.length, 'rule', 'rules')) : null),
+        h('p', { class: 'card-note' }, 'Replaces the start of each path, useful when the media is on another drive or operating system.'),
+        rows,
+        h(
+          'button',
+          {
+            class: 'btn btn-quiet btn-sm',
+            type: 'button',
+            onclick: () => {
+              const firstPath = this.state.loaded?.project.media.find((m) => m.path)?.path ?? '';
+              const guess = firstPath.includes('/') || firstPath.includes('\\') ? firstPath.replace(/[\\/][^\\/]*$/, '') : '';
+              rules.push({ from: rules.length ? '' : guess, to: '' });
+              this.renderOptionsCard();
+              (card.querySelectorAll<HTMLInputElement>('.remap-row input')[rules.length * 2 - 1] ?? null)?.focus();
+            },
           },
-        },
-        h('span', { html: icons.plus }),
-        'Add rule',
+          'Add rule',
+        ),
       ),
     );
   }
@@ -630,11 +598,11 @@ export class App {
       card,
       h(
         'details',
-        { class: 'media-details' },
+        {},
         h(
           'summary',
           {},
-          h('span', { class: 'card-title' }, 'Media used'),
+          'Media used',
           h('span', { class: 'count' }, `${plural(files.length, 'file', 'files')}${generated ? ` · ${generated} generated` : ''}${offline ? ` · ${offline} without a path` : ''}`),
         ),
         files.length
@@ -675,22 +643,18 @@ export class App {
     }
     const start = ticksToFrames(seq.startTimecodeTicks, seq.frameRate).frames;
     const dur = ticksToFrames(seq.durationTicks, seq.frameRate).frames;
-    const stat = (label: string, value: string) => h('div', { class: 'stat' }, h('span', { class: 'stat-label' }, label), h('span', { class: 'stat-value' }, value));
+    const stat = (label: string, value: string) => h('div', {}, h('dt', {}, label), h('dd', {}, value));
     mount(
       card,
+      h('h2', { class: 'tl-title' }, seq.name),
       h(
-        'div',
-        { class: 'tl-head' },
-        h('div', {}, h('p', { class: 'eyebrow' }, 'Sequence preview'), h('h2', { class: 'tl-title' }, seq.name)),
-        h('div', { class: 'tc-readout', title: 'Sequence duration' }, framesToTimecode(dur, seq.frameRate, seq.dropFrame)),
-      ),
-      h(
-        'div',
+        'dl',
         { class: 'stats' },
+        stat('Duration', framesToTimecode(dur, seq.frameRate, seq.dropFrame)),
+        stat('Start timecode', framesToTimecode(start, seq.frameRate, seq.dropFrame)),
         stat('Frame rate', `${frameRateLabel(seq.frameRate)}${seq.dropFrame ? ' DF' : ''}`),
-        stat('Format', `${seq.width}×${seq.height}${seq.fieldOrder === 'progressive' ? 'p' : seq.fieldOrder === 'upper' ? 'i · upper' : 'i · lower'}`),
-        stat('Start TC', framesToTimecode(start, seq.frameRate, seq.dropFrame)),
-        stat('Tracks', `${seq.videoTracks.length}V · ${seq.audioTracks.length}A`),
+        stat('Format', `${seq.width}×${seq.height}${seq.fieldOrder === 'progressive' ? 'p' : seq.fieldOrder === 'upper' ? 'i, upper field first' : 'i, lower field first'}`),
+        stat('Tracks', `${seq.videoTracks.length} video, ${seq.audioTracks.length} audio`),
         stat('Clips', String(clipCount(seq))),
         stat('Markers', String(seq.markers.length)),
       ),
@@ -720,7 +684,7 @@ export class App {
     body.querySelector('.xml-placeholder')?.remove();
 
     if (!result) {
-      mount(toolbar, h('div', { class: 'xml-file' }, h('span', { class: 'xml-name' }, 'No XML')));
+      mount(toolbar, h('h2', { class: 'xml-name' }, 'No XML yet'));
       this.viewer.element.hidden = true;
       body.append(h('div', { class: 'xml-placeholder' }, exportError ? this.errorCard(exportError) : 'Select at least one sequence.'));
     } else {
@@ -744,32 +708,68 @@ export class App {
           search.dispatchEvent(new Event('input'));
         }
       });
-      const copyBtn = h('button', { class: 'btn btn-ghost', type: 'button', title: 'Copy to clipboard (⌘⇧C / Ctrl+Shift+C)', onclick: () => void this.copy(copyBtn) }, h('span', { html: icons.copy }), h('span', { class: 'btn-text' }, 'Copy'));
-      const ext = result.fileName.split('.').pop();
       mount(
         toolbar,
         h(
           'div',
           { class: 'xml-file' },
-          h('span', { class: 'xml-name', title: result.fileName }, result.fileName),
-          h('span', { class: 'xml-meta' }, `${plural(this.viewer.lineCount, 'line', 'lines')} · ${formatBytes(bytes)}`),
+          h('h2', { class: 'xml-name', title: result.fileName }, result.fileName),
+          h('p', { class: 'xml-meta' }, `${plural(this.viewer.lineCount, 'line', 'lines')}, ${formatBytes(bytes)}`),
         ),
         h('label', { class: 'search' }, h('span', { html: icons.search }), search, counter),
-        h(
-          'div',
-          { class: 'xml-actions' },
-          copyBtn,
-          h('button', { class: 'btn btn-primary', type: 'button', title: 'Download (⌘S / Ctrl+S)', onclick: () => this.download() }, h('span', { html: icons.download }), h('span', { class: 'btn-text' }, `Download .${ext}`)),
-          ext !== 'xml'
-            ? h('button', { class: 'btn-link btn-alt-ext', type: 'button', title: 'Same content, .xml extension (for software that requires it)', onclick: () => this.download('xml') }, 'or as .xml')
-            : null,
-        ),
       );
       this.searchMatches = [];
       this.searchIndex = -1;
     }
+    this.updateActions();
     this.updateValidation();
     this.updateReport();
+  }
+
+  /** Issues found while reading the project and while exporting it. */
+  private issues(): Issue[] {
+    return [...(this.state.loaded?.project.issues ?? []), ...(this.state.result?.issues ?? [])];
+  }
+
+  /** Bottom of the card: outcome, download and copy. */
+  private updateActions(): void {
+    const foot = document.getElementById('actions');
+    if (!foot) return;
+    const { result, report, exportError } = this.state;
+    if (!result) {
+      mount(
+        foot,
+        h('p', { class: 'outcome is-ko', role: 'alert' }, h('span', { html: icons.alert }), exportError instanceof Error ? exportError.message : 'Select at least one sequence.'),
+        h('button', { class: 'btn btn-primary', type: 'button', disabled: true }, 'Download'),
+      );
+      return;
+    }
+    const ext = result.fileName.split('.').pop();
+    const valid = report?.valid ?? false;
+    const notes = this.issues().length;
+    const copyBtn = h(
+      'button',
+      { class: 'btn btn-quiet', id: 'copy-btn', type: 'button', title: 'Copy to clipboard (⌘⇧C / Ctrl+Shift+C)', onclick: () => void this.copy(copyBtn) },
+      h('span', { class: 'btn-text' }, 'Copy'),
+    );
+    mount(
+      foot,
+      h(
+        'button',
+        { class: `outcome ${valid ? 'is-ok' : 'is-ko'}`, type: 'button', title: 'Show the checks', onclick: () => this.showView('checks') },
+        h('span', { html: valid ? icons.check : icons.alert }),
+        `${valid ? 'Valid XML' : 'The XML has errors'}${notes ? `, ${plural(notes, 'thing', 'things')} to know` : ''}`,
+      ),
+      h(
+        'div',
+        { class: 'foot-buttons' },
+        h('button', { class: 'btn btn-primary', type: 'button', title: 'Download (⌘S / Ctrl+S)', onclick: () => this.download() }, `Download .${ext}`),
+        copyBtn,
+      ),
+      ext !== 'xml'
+        ? h('button', { class: 'btn-link', type: 'button', title: 'Same content, .xml extension (for software that requires it)', onclick: () => this.download('xml') }, 'Download as .xml instead')
+        : null,
+    );
   }
 
   private stepSearch(dir: 1 | -1, counter: HTMLElement): void {
@@ -795,7 +795,11 @@ export class App {
               class: 'msg-btn',
               disabled: m.line === undefined,
               title: m.path ?? '',
-              onclick: () => m.line !== undefined && this.viewer?.scrollToLine(m.line),
+              onclick: () => {
+                if (m.line === undefined) return;
+                this.showView('xml');
+                this.viewer?.scrollToLine(m.line);
+              },
             },
             h('span', { class: 'msg-icon', html: m.level === 'error' ? icons.error : icons.alert }),
             h('span', { class: 'msg-text' }, m.message),
@@ -826,7 +830,7 @@ export class App {
           h(
             'p',
             { class: 'val-meta' },
-            `${report.wellFormed ? 'Well-formed' : 'Not well-formed'} · ${plural(report.errorCount, 'error', 'errors')} · ${plural(report.warningCount, 'warning', 'warnings')} · ${plural(report.elementCount, 'element', 'elements')} · ${formatMs(report.durationMs)}`,
+            `${report.wellFormed ? 'Well-formed' : 'Not well-formed'}, ${plural(report.errorCount, 'error', 'errors')}, ${plural(report.warningCount, 'warning', 'warnings')}. Checked ${plural(report.elementCount, 'element', 'elements')} in ${formatMs(report.durationMs)}.`,
           ),
           report.messages.length ? this.messageList(report.messages) : null,
         )
@@ -836,9 +840,8 @@ export class App {
     if (!customSchema && custom?.status !== 'error') {
       customBlock = h(
         'button',
-        { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => this.schemaInput.click() },
-        h('span', { html: icons.schema }),
-        'Also validate with an XSD, DTD or RelaxNG schema…',
+        { class: 'btn btn-quiet btn-sm', type: 'button', onclick: () => this.schemaInput.click() },
+        'Add your own XSD, DTD or RelaxNG schema',
       );
     } else {
       const head = h(
@@ -867,18 +870,18 @@ export class App {
         { class: 'val-block val-custom' },
         head,
         custom?.status === 'error' ? h('p', { class: 'val-meta' }, custom.message) : null,
-        custom?.status === 'done' ? h('p', { class: 'val-meta' }, `${plural(custom.result.messages.length, 'message', 'messages')} · ${formatMs(custom.result.durationMs)}`) : null,
+        custom?.status === 'done' ? h('p', { class: 'val-meta' }, `${plural(custom.result.messages.length, 'message', 'messages')}, checked in ${formatMs(custom.result.durationMs)}.`) : null,
         custom?.status === 'done' && custom.result.messages.length ? this.messageList(custom.result.messages) : null,
         h('button', { class: 'btn-link', type: 'button', onclick: () => this.schemaInput.click() }, 'Change schema'),
       );
     }
-    mount(card, h('h2', { class: 'card-title' }, 'Validation'), builtIn, customBlock);
+    mount(card, h('h2', { class: 'view-title' }, 'Validation'), builtIn, customBlock);
   }
 
   private updateReport(): void {
     const card = document.getElementById('card-report');
     if (!card) return;
-    const issues: Issue[] = [...(this.state.loaded?.project.issues ?? []), ...(this.state.result?.issues ?? [])];
+    const issues = this.issues();
     const stats = this.state.result?.stats;
     const levels = { error: 0, warning: 0, info: 0 } as Record<Issue['level'], number>;
     for (const i of issues) levels[i.level]++;
@@ -903,7 +906,7 @@ export class App {
     );
     mount(
       card,
-      h('h2', { class: 'card-title' }, 'Conversion report'),
+      h('h2', { class: 'view-title' }, 'Conversion report'),
       stats
         ? h(
             'div',
@@ -922,7 +925,7 @@ export class App {
         ? h(
             'p',
             { class: 'val-meta' },
-            [levels.error && plural(levels.error, 'error', 'errors'), levels.warning && plural(levels.warning, 'warning', 'warnings'), levels.info && plural(levels.info, 'note', 'notes')].filter(Boolean).join(' · '),
+            [levels.error && plural(levels.error, 'error', 'errors'), levels.warning && plural(levels.warning, 'warning', 'warnings'), levels.info && plural(levels.info, 'note', 'notes')].filter(Boolean).join(', '),
           )
         : h('p', { class: 'val-meta' }, 'No issues found. Effects, keyframes, audio mix and clip markers are never converted and are not listed here.'),
       issues.length ? list : null,
@@ -947,16 +950,13 @@ export class App {
       area.remove();
     }
     const text = button.querySelector('.btn-text');
-    const icon = button.querySelector('span');
     if (ok) {
       button.classList.add('is-done');
       if (text) text.textContent = 'Copied';
-      if (icon) icon.innerHTML = icons.check;
       this.announce('XML copied to the clipboard.');
       setTimeout(() => {
         button.classList.remove('is-done');
         if (text) text.textContent = 'Copy';
-        if (icon) icon.innerHTML = icons.copy;
       }, 1800);
     } else {
       this.announce('Copy failed: the browser denied access to the clipboard. Use the download instead.');
@@ -986,8 +986,24 @@ export class App {
     requestAnimationFrame(() => (this.live.textContent = message));
   }
 
+  /** Side sheet with the explanations, opened from the top bar. */
+  private installAbout(): void {
+    const dialog = $('#about') as HTMLDialogElement;
+    for (const button of document.querySelectorAll<HTMLElement>('[data-about]')) {
+      button.addEventListener('click', () => {
+        dialog.showModal();
+        const title = document.getElementById(button.dataset.about ?? '');
+        title?.focus({ preventScroll: true });
+        title?.scrollIntoView({ block: 'start' });
+      });
+    }
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog || (e.target as HTMLElement).closest('[data-close]')) dialog.close();
+    });
+  }
+
   private installGlobalDrop(): void {
-    const overlay = h('div', { class: 'drop-overlay', 'aria-hidden': 'true' }, h('div', { class: 'drop-overlay-inner' }, h('div', { html: icons.upload }), 'Drop to convert'));
+    const overlay = h('div', { class: 'drop-overlay', 'aria-hidden': 'true' }, h('p', {}, 'Drop it to convert'));
     document.body.append(overlay);
     let depth = 0;
     const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
@@ -1031,12 +1047,13 @@ export class App {
         this.download();
       } else if (key === 'c' && e.shiftKey && this.state.result) {
         e.preventDefault();
-        const btn = document.querySelector<HTMLElement>('.xml-actions .btn-ghost');
+        const btn = document.getElementById('copy-btn');
         if (btn) void this.copy(btn);
       } else if (key === 'f' && this.state.result) {
         const input = document.querySelector<HTMLInputElement>('.search input');
         if (input) {
           e.preventDefault();
+          this.showView('xml');
           input.focus();
           input.select();
         }
