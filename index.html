@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ws: wss:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="description" content="Converte progetti Adobe Premiere Pro (.prproj) in XMEML (FCP7 XML) e FCPXML 1.9 direttamente nel browser, senza caricare file su server." />
+    <title>Timeline Bridge — da Premiere Pro a XMEML e FCPXML</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  </head>
+  <body data-view="landing">
+    <div class="app">
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="Timeline Bridge, pagina iniziale">
+          <svg class="brand-mark" width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+            <rect x="3" y="7" width="15" height="5" rx="1.5" class="bm-a" />
+            <rect x="14" y="14" width="15" height="5" rx="1.5" class="bm-b" />
+            <rect x="6" y="21" width="11" height="5" rx="1.5" class="bm-c" />
+            <rect x="21" y="3" width="2" height="26" rx="1" class="bm-ph" />
+          </svg>
+          <span class="brand-name">Timeline<span>Bridge</span></span>
+        </a>
+        <p class="topbar-formats"><code>.prproj</code> <span aria-hidden="true">→</span> XMEML · FCPXML</p>
+        <p class="privacy" title="Il file viene letto ed elaborato da questa pagina, sul tuo computer. Nessun dato viene inviato in rete.">
+          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5 4 5v4.5c0 3.8 2.6 6.6 6 8 3.4-1.4 6-4.2 6-8V5z" /><path d="m7.5 10 2 2 3.5-3.5" /></svg>
+          Elaborazione locale
+        </p>
+      </header>
+      <main id="main" tabindex="-1"></main>
+      <footer class="footer">
+        <p>Timeline Bridge 1.0 · Uscita: XMEML v4 e FCPXML 1.9 · Il file non viene mai caricato su un server.</p>
+        <p>Strumento indipendente, non affiliato ad Adobe o Apple. Premiere Pro e Final Cut Pro sono marchi dei rispettivi proprietari.</p>
+      </footer>
+    </div>
+    <div id="live" class="sr-only" aria-live="polite"></div>
+    <noscript><p class="noscript">Timeline Bridge richiede JavaScript: la conversione avviene interamente nel browser.</p></noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

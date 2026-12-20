@@ -1,0 +1,25 @@
+# Dipendenze e build (rigenerabili con npm install / npm run build)
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Configurazione locale e segreti
+.env
+.env.*
+!.env.example
+*.local
+.claude/
+
+# Progetti Premiere reali: contengono percorsi e spesso nomi di clienti.
+# Nel repository entra solo il progetto di esempio sintetico.
+*.prproj
+!public/esempio/progetto-di-esempio.prproj
+Adobe Premiere Pro Auto-Save/
+
+# Sistema, editor, log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
